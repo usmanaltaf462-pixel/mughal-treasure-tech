@@ -48,6 +48,7 @@ async function hashIp(ip) {
   return [...new Uint8Array(b)].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('')
 }
 const CHAT_SCHEMA = `CREATE TABLE IF NOT EXISTS chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, ip TEXT, q TEXT, a TEXT)`
+const NOTES_SCHEMA = `CREATE TABLE IF NOT EXISTS ai_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, q TEXT NOT NULL, a TEXT NOT NULL, ts TEXT)`
 const VISITS_SCHEMA = `CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, ts TEXT NOT NULL, path TEXT, visitor TEXT, ref TEXT, country TEXT, city TEXT, device TEXT)`
 const pkDay = (offsetMs = 0) => new Date(Date.now() + 5 * 3600e3 - offsetMs).toISOString().slice(0, 10) // Pakistan time (UTC+5)
 let ready = false
@@ -57,6 +58,7 @@ async function ensure(env) {
   await env.DB.prepare(REVIEWS_SCHEMA).run()
   await env.DB.prepare(VISITS_SCHEMA).run()
   await env.DB.prepare(CHAT_SCHEMA).run()
+  await env.DB.prepare(NOTES_SCHEMA).run()
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS visits_day ON visits(day)').run()
   try { await env.DB.prepare('ALTER TABLE orders ADD COLUMN tracking TEXT').run() } catch (e) { /* column already exists */ }
   for (const col of ['ip TEXT', 'flags TEXT', 'phone10 TEXT']) {
@@ -104,7 +106,7 @@ async function saveOrder(env, o, req) {
 const CHAT_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/zai-org/glm-4.7-flash'] // both work on the free plan
 const WA = '923078867068'
 const fallbackReply = `Maaf kijiye, abhi main jawab nahi de pa raha. Aap seedha WhatsApp par poochh saktay hain: https://wa.me/${WA}`
-function chatSystemPrompt(origin) {
+function chatSystemPrompt(origin, notes = []) {
   const now = Date.now()
   const items = PRODUCTS.filter((p) => !p.hidden).map((p) => {
     const flash = p.flashPrice && p.flashEnds && Date.parse(p.flashEnds) > now && p.flashPrice < p.price
@@ -122,9 +124,10 @@ FACTS you can use (never invent other facts):
 - Contact: WhatsApp 0307 8867068 (https://wa.me/${WA}).
 PRODUCTS (name: price, availability, description, link):
 ${items.join('\n')}
-RULES:
+${notes.length ? "SHOP OWNER'S OWN ANSWERS (verified by the owner, they come first whenever a question matches):\n" + notes.map((n) => `Q: ${n.q}\nA: ${n.a}`).join('\n') + '\n' : ''}RULES:
 - Only talk about this store: products, prices, ordering, delivery, returns, payment. For other topics politely say you can only help with the store.
 - Quote prices and products only from the list above. If something is not in the list, say it is not available right now and suggest similar listed products or WhatsApp.
+- If the customer's question matches one of the shop owner's own answers, use that answer.
 - If you do not know something (warranty, exact specs, battery hours, exact stock quantity, discounts not listed), do not guess. Say you are not sure and send the customer to WhatsApp 0307 8867068.
 - When you recommend a product, include its link.
 - Never ask for card numbers, passwords or OTP. You cannot place orders yourself, guide the customer to Checkout.
@@ -313,7 +316,8 @@ export default {
         const all = await env.DB.prepare('SELECT COUNT(*) AS n FROM chat_log WHERE ts > ?').bind(dayAgo).first()
         if ((mine && mine.n >= 40) || (all && all.n >= 600)) return json({ reply: 'Aaj ke liye sawalon ki had poori ho gayi hai. Meharbani kar ke WhatsApp par rabta karein: https://wa.me/' + WA })
         let reply
-        try { reply = await askAI(env, [{ role: 'system', content: chatSystemPrompt(url.origin) }, ...msgs]) } catch (e) { reply = fallbackReply }
+        const { results: notes } = await env.DB.prepare('SELECT q, a FROM ai_notes ORDER BY id DESC LIMIT 40').all()
+        try { reply = await askAI(env, [{ role: 'system', content: chatSystemPrompt(url.origin, notes) }, ...msgs]) } catch (e) { reply = fallbackReply }
         await env.DB.prepare('INSERT INTO chat_log (ts, ip, q, a) VALUES (?,?,?,?)').bind(new Date().toISOString(), ip, msgs[msgs.length - 1].content, reply).run()
         return json({ reply })
       } catch (e) { return json({ reply: fallbackReply }) }
@@ -342,6 +346,25 @@ export default {
         ])
         const one = (r) => r.results[0] || { v: 0, u: 0 }
         return json({ today: one(t), week: one(w), month: one(m), total: one(all).v, daily: daily.results, pages: pages.results, refs: refs.results, cities: cities.results, devices: devs.results })
+      }
+      if (url.pathname === '/api/admin-notes' && req.method === 'GET') {
+        await ensure(env)
+        const { results } = await env.DB.prepare('SELECT id, q, a, ts FROM ai_notes ORDER BY id DESC LIMIT 100').all()
+        return json(results)
+      }
+      if (url.pathname === '/api/note-add' && req.method === 'POST') {
+        const { q, a } = await req.json()
+        const qq = str(q, 200).trim(), aa = str(a, 500).trim()
+        if (!qq || !aa) return json({ error: 'Sawal aur jawab dono likhein' }, 400)
+        await ensure(env)
+        await env.DB.prepare('INSERT INTO ai_notes (q, a, ts) VALUES (?,?,?)').bind(qq, aa, new Date().toISOString()).run()
+        return json({ ok: true })
+      }
+      if (url.pathname === '/api/note-delete' && req.method === 'POST') {
+        const { id } = await req.json()
+        await ensure(env)
+        await env.DB.prepare('DELETE FROM ai_notes WHERE id = ?').bind(Number(id)).run()
+        return json({ ok: true })
       }
       if (url.pathname === '/api/admin-chats' && req.method === 'GET') {
         await ensure(env)
