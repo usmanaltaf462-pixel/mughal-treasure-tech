@@ -1,5 +1,33 @@
 [
   {
+    "id": "p-1795963931838",
+    "slug": "i12-tws-airpods-jyrh",
+    "name": "i12 TWS Airpods",
+    "nameUr": "i12 ٹی ڈبلیو ایس ایئر پوڈس",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/i12-tws-airpods-jyrh-1.webp",
+      "/img/i12-tws-airpods-jyrh-2.webp"
+    ],
+    "shortDescription": "Wireless earbuds with charging case",
+    "description": "The earbuds have a sleek and modern design. The charging case is compact and easy to carry. The earbuds are wireless and can be used for listening to music or taking phone calls.",
+    "highlights": [
+      "Wireless connectivity",
+      "Compact charging case",
+      "Sleek and modern design",
+      "Easy to use"
+    ],
+    "price": 1000,
+    "salePrice": 700,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-11-29",
+    "og": "/img/og-i12-tws-airpods-jyrh.jpg"
+  },
+  {
     "id": "p-1795884190288",
     "slug": "wireless-earbuds-i12-2tsg",
     "name": "Wireless Earbuds I12",
