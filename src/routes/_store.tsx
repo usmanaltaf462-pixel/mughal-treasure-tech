@@ -2,6 +2,7 @@ import { Outlet, createFileRoute, useRouterState } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { CartDrawer } from '@/components/CartDrawer'
 import { Footer } from '@/components/Footer'
+import { ChatWidget } from '@/components/ChatWidget'
 import { WhatsAppButton } from '@/components/WhatsAppButton'
 import { Header } from '@/components/Header'
 
@@ -28,6 +29,7 @@ function StoreLayout() {
       <Footer />
       <CartDrawer />
       <WhatsAppButton />
+      <ChatWidget />
     </div>
   )
 }

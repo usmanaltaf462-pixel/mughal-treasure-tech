@@ -136,13 +136,14 @@ function Admin() {
   const [stock, setStock] = useState('20')
   const [feat, setFeat] = useState(true)
   const [f, setF] = useState(empty)
-  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors'>('products')
+  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats'>('products')
   const [orders, setOrders] = useState<P[] | null>(null)
   const [customers, setCustomers] = useState<P[] | null>(null)
   const [reviews, setReviews] = useState<P[] | null>(null)
   const [q, setQ] = useState('')
   const [onlyFlagged, setOnlyFlagged] = useState(false)
   const [stats, setStats] = useState<P | null>(null)
+  const [chats, setChats] = useState<P[] | null>(null)
   const [shareFor, setShareFor] = useState<P | null>(null)
   const [fmt, setFmt] = useState<Fmt>('story')
   const [shareImg, setShareImg] = useState('')
@@ -185,16 +186,18 @@ function Admin() {
     await api(o.blocked ? '/api/unblock' : '/api/block', { phone: o.phone })
     setOrders(await api('/api/orders')); setMsg('✅ Ho gaya')
   })
+  const loadChats = () => run('Chats load ho rahe hain…', async () => { setChats(await api('/api/admin-chats')); setMsg('') })
   const loadOrders = () => run('Orders load ho rahe hain…', async () => { setOrders(await api('/api/orders')); setMsg('') })
   const loadCustomers = () => run('Customers load ho rahe hain…', async () => { setCustomers(await api('/api/customers')); setMsg('') })
   const loadReviews = () => run('Reviews load ho rahe hain…', async () => { setReviews(await api('/api/admin-reviews')); setMsg('') })
   const loadStats = () => run('Visitors load ho rahe hain…', async () => { setStats(await api('/api/stats')); setMsg('') })
-  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors') => {
+  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats') => {
     setTab(t)
     if (t === 'orders' || t === 'sales') loadOrders()
     if (t === 'customers') loadCustomers()
     if (t === 'reviews') loadReviews()
     if (t === 'visitors') loadStats()
+    if (t === 'chats') loadChats()
   }
   const reviewStatus = (r: P, status: string) => run('Update ho raha hai…', async () => {
     await api('/api/review-status', { id: r.id, status })
@@ -337,7 +340,7 @@ function Admin() {
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors'] as const).map((t) => (
+            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats'] as const).map((t) => (
               <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t}</button>
             ))}
           </div>
@@ -384,6 +387,20 @@ function Admin() {
             <a className="rounded-full bg-[#1877f2] px-4 py-2 text-sm font-semibold text-white" target="_blank" rel="noreferrer" href={'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(location.origin)}>Facebook</a>
             <button className="rounded-full bg-black/10 px-4 py-2 text-sm font-semibold" onClick={copySite}>Link copy</button>
           </div>
+          {tab === 'chats' && (
+            <section className="space-y-3">
+              <h2 className="font-bold">AI chat ke sawal ({chats?.length ?? 0})</h2>
+              <p className="text-xs text-black/50">Yahan dekhein ke customers kya poochte hain aur AI ne kya jawab diya. Agar koi jawab ghalat ho to mujhe bata dein, main AI ki hidayat theek kar dunga.</p>
+              {(chats || []).map((c, i) => (
+                <div key={i} className="space-y-1 rounded-2xl border border-black/10 p-3 text-sm">
+                  <div className="text-xs text-black/40">{new Date(c.ts).toLocaleString()}</div>
+                  <div><b>Sawal:</b> {c.q}</div>
+                  <div className="whitespace-pre-line text-black/70"><b>Jawab:</b> {c.a}</div>
+                </div>
+              ))}
+              {chats && !chats.length && <p className="text-black/50">Abhi kisi ne chat nahi ki.</p>}
+            </section>
+          )}
           {tab === 'visitors' && stats && (
             <section className="space-y-4">
               <h2 className="font-bold">Visitors</h2>
