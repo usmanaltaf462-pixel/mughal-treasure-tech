@@ -233,7 +233,9 @@
     "featured": true,
     "isNew": true,
     "createdAt": "2026-11-21",
-    "og": "/img/og-wireless-earbuds-0plf.jpg"
+    "og": "/img/og-wireless-earbuds-0plf.jpg",
+    "flashPrice": 600,
+    "flashEnds": "2026-11-30T18:17:52.521Z"
   },
   {
     "id": "p-2001",
