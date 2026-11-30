@@ -5,6 +5,7 @@ import { ProductCard } from '@/components/ProductCard'
 import { Perks } from '@/components/Footer'
 import { Countdown } from '@/components/Countdown'
 import { categories, dropActive, flashActive, products } from '@/data/catalog'
+import type { Product } from '@/data/catalog'
 import { img } from '@/lib/format'
 
 export const Route = createFileRoute('/_store/')({
@@ -120,6 +121,29 @@ function CategoryIcons({ hasFlash }: { hasFlash: boolean }) {
   )
 }
 
+function BestSellers({ fallback }: { fallback: Array<Product> }) {
+  const [rows, setRows] = useState<Array<{ id: string; sold: number }> | null>(null)
+  useEffect(() => {
+    fetch('/api/bestsellers').then((r) => r.json()).then((d) => setRows(Array.isArray(d) ? d : [])).catch(() => setRows([]))
+  }, [])
+  if (rows === null) return null
+  const ranked = rows.map((r) => products.find((p) => p.id === r.id)).filter(Boolean) as Array<Product>
+  const sold = new Map(rows.map((r) => [r.id, r.sold]))
+  // Only call it "Best Selling" when real orders back it up (at least 4 products have sold).
+  const real = ranked.length >= 4
+  const list = (real ? ranked : [...ranked, ...fallback.filter((p) => !ranked.includes(p))]).slice(0, 10)
+  if (!list.length) return null
+  return (
+    <Panel title={real ? 'Best Selling Products 🔥' : 'Popular Picks ⭐'} ur={real ? 'سب سے زیادہ بکنے والے' : 'منتخب مصنوعات'} to={more('best')}>
+      <div className={GRID}>
+        {list.map((p, i) => (
+          <ProductCard key={p.id} product={p} sold={real ? sold.get(p.id) : undefined} rank={real ? i + 1 : undefined} />
+        ))}
+      </div>
+    </Panel>
+  )
+}
+
 function Home() {
   // Featured first, Electronics and Kids Items mixed, then everything else: the "Just For You" grid.
   const byCat = categories.map((c) => products.filter((p) => p.categoryId === c.id && p.featured))
@@ -156,8 +180,6 @@ function Home() {
           </div>
         </Panel>
       )}
-
-      <Perks />
 
       <Panel title="Shop by Category" ur="زمرہ کے مطابق">
         <div className="mx-auto grid max-w-4xl grid-cols-2 gap-2 sm:gap-4">
@@ -200,6 +222,12 @@ function Home() {
           <img src={img('/img/cod-section.webp', 1400)} alt="Pay only when your order arrives. Cash on Delivery across Karachi, Lahore, Islamabad and 100+ cities. No card needed." loading="lazy" className="h-auto w-full" />
         </Link>
       </section>
+
+      <Panel title="Why Shop With Us?" ur="ہم سے کیوں خریدیں">
+        <Perks bare />
+      </Panel>
+
+      <BestSellers fallback={justForYou} />
     </div>
   )
 }

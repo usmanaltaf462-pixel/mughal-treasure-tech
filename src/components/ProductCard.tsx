@@ -5,7 +5,7 @@ import type { Product } from '@/data/catalog'
 import { formatPKR, img } from '@/lib/format'
 import { useCart } from '@/lib/cart'
 
-export function ProductCard({ product }: { product: Product }) {
+export function ProductCard({ product, sold, rank }: { product: Product; sold?: number; rank?: number }) {
   const { add } = useCart()
   const off = discountPercent(product)
   const price = effectivePrice(product)
@@ -22,6 +22,7 @@ export function ProductCard({ product }: { product: Product }) {
           className={`h-full w-full object-contain p-1 transition duration-500 group-hover:scale-105 ${soldOut ? 'opacity-50 grayscale' : ''}`}
         />
         <div className="absolute left-1.5 top-1.5 flex flex-col items-start gap-1">
+          {rank && rank <= 3 && <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">🔥 TOP {rank}</span>}
           {flashActive(product) && <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">⚡ FLASH</span>}
           {dropActive(product) && <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">📉 PRICE DROP</span>}
           {product.isNew && <span className="rounded bg-ink px-1.5 py-0.5 text-[10px] font-bold text-white">NEW</span>}
@@ -51,6 +52,7 @@ export function ProductCard({ product }: { product: Product }) {
         <div className="flex flex-wrap items-center gap-1">
           <span className={`${tag} border-emerald-600 text-emerald-700`}>COD</span>
           {price >= FREE_DELIVERY_THRESHOLD && <span className={`${tag} border-brand-600 text-brand-600`}>Free Delivery</span>}
+          {sold ? <span className="text-[11px] text-ink/55">{sold} sold</span> : null}
           {product.reviews > 0 && (
             <span className="ml-auto flex items-center gap-0.5 text-[11px] text-ink/60"><Star className="h-3 w-3 fill-amber-400 text-amber-400" />{product.rating.toFixed(1)}</span>
           )}

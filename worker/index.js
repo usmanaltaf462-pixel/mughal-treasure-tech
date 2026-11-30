@@ -322,6 +322,19 @@ export default {
         return json({ reply })
       } catch (e) { return json({ reply: fallbackReply }) }
     }
+    if (url.pathname === '/api/bestsellers' && req.method === 'GET') {
+      try {
+        await ensure(env)
+        const since = new Date(Date.now() - 90 * 864e5).toISOString()
+        const { results } = await env.DB.prepare("SELECT items FROM orders WHERE status != 'cancelled' AND created_at > ? ORDER BY created_at DESC LIMIT 3000").bind(since).all()
+        const sold = {}
+        for (const r of results) {
+          try { for (const i of JSON.parse(r.items || '[]')) if (i.productId) sold[i.productId] = (sold[i.productId] || 0) + (Number(i.qty) || 1) } catch (e) { /* skip */ }
+        }
+        const top = Object.entries(sold).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, n]) => ({ id, sold: n }))
+        return new Response(JSON.stringify(top), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' } })
+      } catch (e) { return json([]) }
+    }
     if (!env.ADMIN_PASSWORD || !env.GITHUB_TOKEN) return json({ error: 'Server is not set up yet (missing secrets).' }, 500)
     if (!same(req.headers.get('x-admin-key') || '', env.ADMIN_PASSWORD)) {
       await new Promise((r) => setTimeout(r, 800))

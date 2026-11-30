@@ -18,9 +18,9 @@ const PERK_COLORS: Array<[string, string]> = [
   ['#c026d3', '#fb7185'],
 ]
 
-export function Perks() {
+export function Perks({ bare = false }: { bare?: boolean }) {
   return (
-    <section className="mx-auto grid max-w-7xl grid-cols-2 gap-3 px-4 sm:gap-4 lg:grid-cols-4">
+    <section className={bare ? 'grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4' : 'mx-auto grid max-w-7xl grid-cols-2 gap-3 px-4 sm:gap-4 lg:grid-cols-4'}>
       {perks.map((p, i) => (
         <div
           key={p.title}
@@ -44,12 +44,12 @@ export function Perks() {
 export function Footer() {
   return (
     <footer
-      className="mt-20 bg-[length:100%_auto] bg-bottom bg-no-repeat text-white/80 sm:bg-cover"
-      style={{ backgroundColor: '#0c0a09', backgroundImage: "url('/img/footer-bg.webp')" }}
+      className="mt-6 bg-[length:100%_auto] bg-bottom bg-no-repeat text-white/95 sm:bg-cover"
+      style={{ backgroundColor: '#c4460a', backgroundImage: "url('/img/footer-bg.webp')" }}
     >
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-4">
-          <Logo light />
+          <Logo onBrand />
           <p className="text-sm leading-relaxed">
             Electronics and kids items you can trust — delivered to your doorstep all over Pakistan with Cash on Delivery.
           </p>
@@ -59,7 +59,7 @@ export function Footer() {
           <ul className="space-y-2 text-sm">
             {categories.map((c) => (
               <li key={c.id}>
-                <Link to="/shop" search={{ category: c.slug }} className="hover:text-brand-400">{c.name}</Link>
+                <Link to="/shop" search={{ category: c.slug }} className="hover:text-white hover:underline">{c.name}</Link>
               </li>
             ))}
           </ul>
@@ -67,26 +67,26 @@ export function Footer() {
         <div>
           <h3 className="mb-4 font-semibold text-white">Customer Care</h3>
           <ul className="space-y-2 text-sm">
-            <li><Link to="/track" className="hover:text-brand-400">Track Order</Link></li>
-            <li><Link to="/faq" className="hover:text-brand-400">How to Order &amp; FAQ</Link></li>
-            <li><Link to="/about" className="hover:text-brand-400">About Us</Link></li>
-            <li><Link to="/contact" className="hover:text-brand-400">Contact Us</Link></li>
-            <li><Link to="/shipping-returns" className="hover:text-brand-400">Shipping &amp; Returns</Link></li>
-            <li><Link to="/privacy" className="hover:text-brand-400">Privacy Policy</Link></li>
-            <li><Link to="/cart" className="hover:text-brand-400">Shopping Cart</Link></li>
-            <li><Link to="/checkout" className="hover:text-brand-400">Checkout</Link></li>
+            <li><Link to="/track" className="hover:text-white hover:underline">Track Order</Link></li>
+            <li><Link to="/faq" className="hover:text-white hover:underline">How to Order &amp; FAQ</Link></li>
+            <li><Link to="/about" className="hover:text-white hover:underline">About Us</Link></li>
+            <li><Link to="/contact" className="hover:text-white hover:underline">Contact Us</Link></li>
+            <li><Link to="/shipping-returns" className="hover:text-white hover:underline">Shipping &amp; Returns</Link></li>
+            <li><Link to="/privacy" className="hover:text-white hover:underline">Privacy Policy</Link></li>
+            <li><Link to="/cart" className="hover:text-white hover:underline">Shopping Cart</Link></li>
+            <li><Link to="/checkout" className="hover:text-white hover:underline">Checkout</Link></li>
           </ul>
         </div>
         <div>
           <h3 className="mb-4 font-semibold text-white">Contact</h3>
           <ul className="space-y-3 text-sm">
-            <li className="flex gap-2"><Phone className="h-4 w-4 shrink-0 text-brand-400" /> <a href={waLink()} target="_blank" rel="noopener noreferrer" className="hover:text-brand-400">{SITE.phoneDisplay} (WhatsApp)</a></li>
-            <li className="flex gap-2"><Mail className="h-4 w-4 shrink-0 text-brand-400" /> {SITE.email}</li>
-            <li className="flex gap-2"><MapPin className="h-4 w-4 shrink-0 text-brand-400" /> {SITE.city}</li>
+            <li className="flex gap-2"><Phone className="h-4 w-4 shrink-0 text-amber-200" /> <a href={waLink()} target="_blank" rel="noopener noreferrer" className="hover:text-white hover:underline">{SITE.phoneDisplay} (WhatsApp)</a></li>
+            <li className="flex gap-2"><Mail className="h-4 w-4 shrink-0 text-amber-200" /> {SITE.email}</li>
+            <li className="flex gap-2"><MapPin className="h-4 w-4 shrink-0 text-amber-200" /> {SITE.city}</li>
           </ul>
         </div>
       </div>
-      <div className="border-t border-white/10">
+      <div className="border-t border-white/25 bg-black/10">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs sm:flex-row">
           <p>© {new Date().getFullYear()} Mughal Treasure Tech. All prices in PKR.</p>
           <p className="urdu text-sm">الیکٹرانکس اور بچوں کا سامان</p>
