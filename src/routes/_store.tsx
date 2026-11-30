@@ -4,6 +4,7 @@ import { CartDrawer } from '@/components/CartDrawer'
 import { Footer } from '@/components/Footer'
 import { ChatWidget } from '@/components/ChatWidget'
 import { WhatsAppButton } from '@/components/WhatsAppButton'
+import { BottomNav } from '@/components/BottomNav'
 import { Header } from '@/components/Header'
 
 export const Route = createFileRoute('/_store')({
@@ -20,16 +21,18 @@ function StoreLayout() {
     first.current = false
     fetch('/api/hit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: pathname, ref }), keepalive: true }).catch(() => {})
   }, [pathname])
+  const hideNav = pathname.startsWith('/product/') || pathname.startsWith('/checkout')
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col bg-[#f4f4f4]">
       <Header />
-      <main className="flex-1">
+      <main className={'flex-1 ' + (hideNav ? '' : 'pb-16 lg:pb-0')}>
         <Outlet />
       </main>
       <Footer />
       <CartDrawer />
       <WhatsAppButton />
       <ChatWidget />
+      <BottomNav hidden={hideNav} />
     </div>
   )
 }

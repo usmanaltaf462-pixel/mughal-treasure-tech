@@ -91,14 +91,14 @@ export function Header() {
         onChange={(e) => setQ(e.target.value)}
         type="search"
         placeholder="Search earbuds, chargers, toys…  |  تلاش کریں"
-        className="h-11 w-full rounded-full border border-ink/10 bg-cream pl-10 pr-4 text-base sm:text-sm outline-none transition placeholder:text-ink/40 focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-100"
+        className="h-11 w-full rounded-lg border-0 bg-white pl-10 pr-4 text-base sm:text-sm shadow-sm outline-none transition placeholder:text-ink/40 focus:ring-4 focus:ring-brand-100"
       />
     </form>
   )
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur">
-      <div className="bg-brand-500 text-white">
+    <header className="sticky top-0 z-40 bg-brand-500 shadow-md">
+      <div className="bg-ink text-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-1.5 text-xs font-medium">
           <TopMessage />
           <span className="hidden items-center gap-1.5 sm:flex">
@@ -107,28 +107,28 @@ export function Header() {
         </div>
       </div>
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 md:gap-6">
-        <button type="button" onClick={() => setMenuOpen(true)} className="-ml-1 grid h-10 w-10 place-items-center rounded-full hover:bg-brand-50 md:hidden" aria-label="Open menu">
+        <button type="button" onClick={() => setMenuOpen(true)} className="-ml-1 grid h-10 w-10 place-items-center rounded-full text-white hover:bg-white/15 md:hidden" aria-label="Open menu">
           <Menu className="h-5 w-5" />
         </button>
         <Link to="/" className="shrink-0">
-          <Logo />
+          <Logo onBrand />
         </Link>
         <div className="hidden max-w-xl flex-1 md:block">{searchBox}</div>
         <nav className="ml-auto flex items-center gap-1">
-          <Link to="/shop" className="hidden rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-50 hover:text-brand-600 lg:block">
+          <Link to="/shop" className="hidden rounded-full px-4 py-2 text-sm font-semibold text-white hover:bg-white/15 lg:block">
             Shop All
           </Link>
-          <Link to="/about" className="hidden rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-50 hover:text-brand-600 lg:block">About</Link>
-          <Link to="/contact" className="hidden rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-50 hover:text-brand-600 lg:block">Contact</Link>
+          <Link to="/about" className="hidden rounded-full px-4 py-2 text-sm font-semibold text-white hover:bg-white/15 lg:block">About</Link>
+          <Link to="/contact" className="hidden rounded-full px-4 py-2 text-sm font-semibold text-white hover:bg-white/15 lg:block">Contact</Link>
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="relative grid h-11 w-11 place-items-center rounded-full bg-brand-50 text-brand-700 transition hover:bg-brand-100"
+            className="relative grid h-11 w-11 place-items-center rounded-full bg-white text-brand-600 shadow-sm transition hover:bg-brand-50"
             aria-label={`Open cart, ${count} items`}
           >
             <ShoppingBag className="h-5 w-5" />
             {count > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-brand-600 px-1 text-[11px] font-bold text-white ring-2 ring-white">
+              <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-[11px] font-bold text-white ring-2 ring-white">
                 {count}
               </span>
             )}
@@ -136,7 +136,7 @@ export function Header() {
         </nav>
       </div>
       <div className="px-4 pb-3 md:hidden">{searchBox}</div>
-      <div className="border-y border-ink/5">
+      <div className="hidden border-t border-white/20 bg-white md:block">
         <div className="no-scrollbar mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 py-2">
           {categories.map((c) => (
             <Link

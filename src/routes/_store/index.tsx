@@ -1,10 +1,10 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import { BadgePercent, ChevronLeft, ChevronRight, Headphones, PackageSearch, ToyBrick, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ProductCard } from '@/components/ProductCard'
 import { Perks } from '@/components/Footer'
 import { Countdown } from '@/components/Countdown'
-import { categories, discountPercent, dropActive, flashActive, products } from '@/data/catalog'
+import { categories, dropActive, flashActive, products } from '@/data/catalog'
 import { img } from '@/lib/format'
 
 export const Route = createFileRoute('/_store/')({
@@ -63,124 +63,140 @@ function Hero() {
   )
 }
 
-function SectionTitle({ title, ur, to }: { title: string; ur: string; to?: React.ReactNode }) {
+function Panel({ title, ur, to, children, id }: { title: string; ur?: string; to?: React.ReactNode; children: React.ReactNode; id?: string }) {
   return (
-    <div className="mb-5 flex items-end justify-between gap-4">
-      <div>
-        <h2 className="font-display text-2xl font-bold sm:text-3xl">{title}</h2>
-        <p className="urdu text-sm text-brand-600">{ur}</p>
+    <section id={id} className="mx-auto max-w-7xl px-2 sm:px-4">
+      <div className="rounded-xl bg-white p-3 shadow-sm sm:p-4">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="flex items-baseline gap-2 text-lg font-extrabold text-ink sm:text-xl">
+            <span className="h-5 w-1 rounded bg-brand-500" />
+            {title}
+            {ur && <span className="urdu text-sm font-medium text-brand-600">{ur}</span>}
+          </h2>
+          {to}
+        </div>
+        {children}
       </div>
-      {to}
-    </div>
+    </section>
+  )
+}
+
+const more = (to: string, search?: object) => (
+  <Link to="/shop" search={search as never} className="shrink-0 rounded border border-brand-500 px-2.5 py-1 text-xs font-bold uppercase text-brand-600 hover:bg-brand-50" data-to={to}>Shop more ›</Link>
+)
+
+const GRID = 'grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 lg:grid-cols-5'
+
+function CategoryIcons({ hasFlash }: { hasFlash: boolean }) {
+  const circle = 'grid h-14 w-14 place-items-center rounded-full text-white shadow-md sm:h-16 sm:w-16'
+  const label = 'mt-1.5 block max-w-[72px] text-center text-[11px] font-semibold leading-tight text-ink'
+  const icons: Record<string, React.ReactNode> = { electronics: <Headphones className="h-6 w-6" />, kids: <ToyBrick className="h-6 w-6" /> }
+  const colors = ['linear-gradient(135deg,#2563eb,#22d3ee)', 'linear-gradient(135deg,#db2777,#fb923c)']
+  return (
+    <section className="mx-auto max-w-7xl px-2 sm:px-4">
+      <div className="no-scrollbar flex gap-4 overflow-x-auto rounded-xl bg-white px-4 py-3 shadow-sm md:justify-center md:gap-8">
+        {categories.map((c, i) => (
+          <Link key={c.id} to="/shop" search={{ category: c.slug }} className="shrink-0">
+            <span className={circle} style={{ background: colors[i % 2] }}>{icons[c.slug] || <Headphones className="h-6 w-6" />}</span>
+            <span className={label}>{c.name}</span>
+          </Link>
+        ))}
+        {hasFlash && (
+          <a href="#flash" className="shrink-0">
+            <span className={circle} style={{ background: 'linear-gradient(135deg,#dc2626,#f97316)' }}><Zap className="h-6 w-6" /></span>
+            <span className={label}>Flash Sale</span>
+          </a>
+        )}
+        <Link to="/shop" search={{ sale: true }} className="shrink-0">
+          <span className={circle} style={{ background: 'linear-gradient(135deg,#059669,#2dd4bf)' }}><BadgePercent className="h-6 w-6" /></span>
+          <span className={label}>Deals</span>
+        </Link>
+        <Link to="/track" className="shrink-0">
+          <span className={circle} style={{ background: 'linear-gradient(135deg,#7c3aed,#c026d3)' }}><PackageSearch className="h-6 w-6" /></span>
+          <span className={label}>Track Order</span>
+        </Link>
+      </div>
+    </section>
   )
 }
 
 function Home() {
-  // Mix featured products from every category so Kids Items always show up next to Electronics.
+  // Featured first, Electronics and Kids Items mixed, then everything else: the "Just For You" grid.
   const byCat = categories.map((c) => products.filter((p) => p.categoryId === c.id && p.featured))
-  const featured: typeof products = []
-  for (let n = 0; n < 8; n++) for (const list of byCat) if (list[n]) featured.push(list[n])
-  const newArrivals = [...products].filter((p) => p.isNew).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  const deals = products.filter((p) => discountPercent(p) > 0).slice(0, 4)
+  const mixed: typeof products = []
+  for (let n = 0; n < 40; n++) for (const list of byCat) if (list[n]) mixed.push(list[n])
+  const justForYou = [...mixed, ...products.filter((p) => !mixed.includes(p))]
   const flash = products.filter((p) => flashActive(p))
-  const drops = products.filter((p) => dropActive(p)).slice(0, 4)
+  const drops = products.filter((p) => dropActive(p)).slice(0, 5)
   const soonest = flash.map((p) => p.flashEnds as string).sort()[0]
   const [, refresh] = useState(0)
+  const [shown, setShown] = useState(10)
 
   return (
-    <div className="space-y-14 pb-6 md:space-y-20">
+    <div className="space-y-3 pb-6 pt-2 md:space-y-4">
       <Hero />
+      <CategoryIcons hasFlash={flash.length > 0} />
 
       {flash.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4">
-          <div className="rounded-3xl p-4 text-white sm:p-6" style={{ background: 'linear-gradient(135deg,#b91c1c,#f97316)' }}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-bold uppercase tracking-wider text-white/90">⚡ Flash Sale</p>
-                <h2 className="font-display text-2xl font-bold sm:text-3xl">Sirf kuch der ke liye!</h2>
-                <p className="urdu text-base text-white/90">فلیش سیل، جلدی کریں</p>
-              </div>
-              <div className="rounded-2xl bg-white/15 px-4 py-2 text-center">
-                <div className="text-[11px] font-semibold uppercase">Ends in</div>
-                <Countdown to={soonest} onEnd={() => refresh((n) => n + 1)} className="font-mono text-2xl font-extrabold tabular-nums" />
-              </div>
+        <Panel
+          id="flash"
+          title="⚡ Flash Sale"
+          to={
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-ink/60">Ends in</span>
+              <Countdown to={soonest} onEnd={() => refresh((n) => n + 1)} className="rounded bg-ink px-2 py-1 font-mono text-sm font-bold tabular-nums text-white" />
+              {more('flash', { sale: true })}
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 text-ink md:grid-cols-4">
-              {flash.slice(0, 8).map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
+          }
+        >
+          <div className={GRID}>
+            {flash.slice(0, 10).map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
           </div>
-        </section>
+        </Panel>
       )}
+
       <Perks />
 
-      <section className="mx-auto max-w-7xl px-4">
-        <SectionTitle title="Shop by Category" ur="زمرہ کے مطابق خریداری" to={<Link to="/shop" className="text-sm font-semibold text-brand-600 hover:underline">View all</Link>} />
-        <div className="mx-auto grid max-w-5xl grid-cols-2 gap-3 sm:gap-5">
+      <Panel title="Shop by Category" ur="زمرہ کے مطابق">
+        <div className="mx-auto grid max-w-4xl grid-cols-2 gap-2 sm:gap-4">
           {categories.map((c) => (
             <Link key={c.id} to="/shop" search={{ category: c.slug }} className="group text-center">
-              <div className="aspect-[16/9] overflow-hidden rounded-2xl bg-brand-50 ring-1 ring-ink/5 transition group-hover:ring-2 group-hover:ring-brand-400">
-                <img src={img(c.image, 320, 320)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
+              <div className="aspect-[16/9] overflow-hidden rounded-lg bg-brand-50">
+                <img src={img(c.image, 320, 320)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
               </div>
-              <p className="mt-2 text-sm font-semibold sm:text-base">{c.name}</p>
-              <p className="urdu text-[11px] text-ink/50">{c.nameUr}</p>
+              <p className="mt-1.5 text-sm font-bold">{c.name}</p>
             </Link>
           ))}
         </div>
-      </section>
-
-      <section className="mx-auto max-w-7xl px-4">
-        <SectionTitle title="Featured Products" ur="منتخب مصنوعات" to={<Link to="/shop" className="text-sm font-semibold text-brand-600 hover:underline">See more</Link>} />
-        <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
-          {featured.slice(0, 8).map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
-      </section>
+      </Panel>
 
       {drops.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4">
-          <SectionTitle title="Price Drop 📉" ur="قیمت میں کمی" to={<Link to="/shop" search={{ sale: true }} className="text-sm font-semibold text-brand-600 hover:underline">See more</Link>} />
-          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-4">
+        <Panel title="Price Drop 📉" ur="قیمت میں کمی" to={more('drop', { sale: true })}>
+          <div className={GRID}>
             {drops.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
           </div>
-        </section>
+        </Panel>
       )}
 
-      <section className="mx-auto max-w-7xl px-4">
-        <div className="mughal-pattern relative overflow-hidden rounded-3xl bg-brand-500 p-6 text-white sm:p-10">
-          <div className="relative grid items-center gap-8 lg:grid-cols-[1fr_1.4fr]">
-            <div>
-              <p className="text-sm font-bold uppercase tracking-wider text-brand-100">Limited-time deals</p>
-              <h2 className="mt-2 font-display text-3xl font-bold sm:text-4xl">Special offers on top picks</h2>
-              <p className="urdu mt-1 text-lg text-brand-100">خصوصی رعایت</p>
-              <Link to="/shop" search={{ sale: true }} className="mt-6 inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-bold text-brand-700 hover:bg-brand-50">
-                Shop all deals <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-            <div className="grid grid-cols-2 gap-3 text-ink sm:grid-cols-4">
-              {deals.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-7xl px-4">
-        <SectionTitle title="New Arrivals" ur="نئی آمد" />
-        <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
-          {newArrivals.map((p) => (
+      <Panel title="Just For You" ur="آپ کے لیے">
+        <div className={GRID}>
+          {justForYou.slice(0, shown).map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
         </div>
-      </section>
+        {shown < justForYou.length && (
+          <button type="button" onClick={() => setShown((n) => n + 10)} className="mx-auto mt-4 block rounded border-2 border-brand-500 px-10 py-2 text-sm font-bold uppercase text-brand-600 hover:bg-brand-50">
+            Mazeed dekhein
+          </button>
+        )}
+      </Panel>
 
-      <section className="mx-auto max-w-7xl px-4">
-        <Link to="/shop" className="block overflow-hidden rounded-3xl shadow-lg shadow-black/10">
+      <section className="mx-auto max-w-7xl px-2 sm:px-4">
+        <Link to="/shop" className="block overflow-hidden rounded-xl shadow-sm">
           <img src={img('/img/cod-section.webp', 1400)} alt="Pay only when your order arrives. Cash on Delivery across Karachi, Lahore, Islamabad and 100+ cities. No card needed." loading="lazy" className="h-auto w-full" />
         </Link>
       </section>

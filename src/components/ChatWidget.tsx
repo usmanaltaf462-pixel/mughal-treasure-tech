@@ -21,6 +21,11 @@ export function ChatWidget() {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const end = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const openIt = () => setOpen(true)
+    window.addEventListener('mt-open-chat', openIt)
+    return () => window.removeEventListener('mt-open-chat', openIt)
+  }, [])
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [msgs, busy, open])
 
   async function send(q: string) {
@@ -45,7 +50,7 @@ export function ChatWidget() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Sawal poochein (AI madadgar)"
-          className="fixed bottom-24 left-4 z-30 flex h-14 items-center gap-2 rounded-full bg-ink px-4 font-semibold text-white shadow-lg shadow-black/25 transition hover:scale-105 lg:bottom-5"
+          className="fixed bottom-24 left-4 z-30 hidden h-14 lg:flex lg:bottom-5 items-center gap-2 rounded-full bg-ink px-4 font-semibold text-white shadow-lg shadow-black/25 transition hover:scale-105"
         >
           <Bot className="h-6 w-6" />
           <span className="text-sm">Poochein</span>
