@@ -349,7 +349,9 @@
     "featured": true,
     "isNew": false,
     "createdAt": "2026-11-11",
-    "og": "/img/og-bluetooth-neckband.jpg"
+    "og": "/img/og-bluetooth-neckband.jpg",
+    "flashPrice": 850,
+    "flashEnds": "2026-12-02T16:28:42.253Z"
   },
   {
     "id": "p-1003",
