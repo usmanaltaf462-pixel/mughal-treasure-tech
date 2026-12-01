@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Banknote, Mail, MapPin, Phone, RotateCcw, ShieldCheck, Truck } from 'lucide-react'
-import { categories } from '@/data/catalog'
+import { Banknote, HelpCircle, Info, Mail, MapPin, PackageSearch, Phone, RotateCcw, ShieldCheck, Truck } from 'lucide-react'
 import { SITE, waLink } from '@/lib/site'
 import { Logo } from './Logo'
 
@@ -41,56 +40,72 @@ export function Perks({ bare = false }: { bare?: boolean }) {
   )
 }
 
+const shopLinks = [
+  { label: 'Earbuds', image: '/img/foot-earbuds.webp', search: { q: 'earbuds' } },
+  { label: 'Smart Watches', image: '/img/foot-watches.webp', search: { q: 'watch' } },
+  { label: 'Kids Items', image: '/img/foot-kids.webp', search: { category: 'kids' } },
+  { label: 'Chargers', image: '/img/foot-chargers.webp', search: { q: 'charger' } },
+]
+
+const careLinks = [
+  { to: '/track', label: 'Track Order', icon: PackageSearch },
+  { to: '/faq', label: 'How to Order & FAQ', icon: HelpCircle },
+  { to: '/about', label: 'About Us', icon: Info },
+  { to: '/contact', label: 'Contact Us', icon: Phone },
+] as const
+
+function FootCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="relative rounded-2xl bg-white px-2 pb-4 pt-8 shadow-md ring-1 ring-orange-100">
+      <h3 className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-brand-500 px-5 py-1.5 text-base font-extrabold text-white shadow">{title}</h3>
+      {children}
+    </div>
+  )
+}
+
 export function Footer() {
   return (
-    <footer
-      className="mt-6 bg-[length:100%_auto] bg-bottom bg-no-repeat text-white/95 sm:bg-cover"
-      style={{ backgroundColor: '#c4460a', backgroundImage: "url('/img/footer-bg.webp')" }}
-    >
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="space-y-4">
-          <Logo onBrand />
-          <p className="text-sm leading-relaxed">
-            Electronics and kids items you can trust — delivered to your doorstep all over Pakistan with Cash on Delivery.
-          </p>
-        </div>
-        <div>
-          <h3 className="mb-4 font-semibold text-white">Shop</h3>
-          <ul className="space-y-2 text-sm">
-            {categories.map((c) => (
-              <li key={c.id}>
-                <Link to="/shop" search={{ category: c.slug }} className="hover:text-white hover:underline">{c.name}</Link>
-              </li>
+    <footer className="mt-8 pt-6" style={{ background: 'linear-gradient(180deg,#fff1e2 0%,#fff9f3 100%)' }}>
+      <div className="mx-auto grid max-w-7xl gap-8 px-2 sm:px-4 lg:grid-cols-2">
+        <FootCard title="Shop Categories">
+          <div className="grid grid-cols-4 divide-x divide-orange-100">
+            {shopLinks.map((l) => (
+              <Link key={l.label} to="/shop" search={l.search} className="flex flex-col items-center gap-1.5 px-1 text-center">
+                <img src={l.image} alt="" loading="lazy" className="h-16 w-16 rounded-full object-cover ring-2 ring-orange-100 sm:h-20 sm:w-20" />
+                <span className="text-xs font-bold text-ink sm:text-sm">{l.label}</span>
+              </Link>
             ))}
-          </ul>
-        </div>
-        <div>
-          <h3 className="mb-4 font-semibold text-white">Customer Care</h3>
-          <ul className="space-y-2 text-sm">
-            <li><Link to="/track" className="hover:text-white hover:underline">Track Order</Link></li>
-            <li><Link to="/faq" className="hover:text-white hover:underline">How to Order &amp; FAQ</Link></li>
-            <li><Link to="/about" className="hover:text-white hover:underline">About Us</Link></li>
-            <li><Link to="/contact" className="hover:text-white hover:underline">Contact Us</Link></li>
-            <li><Link to="/shipping-returns" className="hover:text-white hover:underline">Shipping &amp; Returns</Link></li>
-            <li><Link to="/privacy" className="hover:text-white hover:underline">Privacy Policy</Link></li>
-            <li><Link to="/cart" className="hover:text-white hover:underline">Shopping Cart</Link></li>
-            <li><Link to="/checkout" className="hover:text-white hover:underline">Checkout</Link></li>
-          </ul>
-        </div>
-        <div>
-          <h3 className="mb-4 font-semibold text-white">Contact</h3>
-          <ul className="space-y-3 text-sm">
-            <li className="flex gap-2"><Phone className="h-4 w-4 shrink-0 text-amber-200" /> <a href={waLink()} target="_blank" rel="noopener noreferrer" className="hover:text-white hover:underline">{SITE.phoneDisplay} (WhatsApp)</a></li>
-            <li className="flex gap-2"><Mail className="h-4 w-4 shrink-0 text-amber-200" /> {SITE.email}</li>
-            <li className="flex gap-2"><MapPin className="h-4 w-4 shrink-0 text-amber-200" /> {SITE.city}</li>
-          </ul>
-        </div>
+          </div>
+        </FootCard>
+        <FootCard title="Customer Care">
+          <div className="grid grid-cols-4 divide-x divide-orange-100">
+            {careLinks.map((l) => (
+              <Link key={l.to} to={l.to} className="flex flex-col items-center gap-1.5 px-1 text-center">
+                <span className="grid h-12 w-12 place-items-center rounded-full bg-orange-50 text-brand-600 ring-2 ring-orange-100 sm:h-14 sm:w-14"><l.icon className="h-6 w-6" /></span>
+                <span className="text-[11px] font-bold leading-tight text-ink sm:text-sm">{l.label}</span>
+              </Link>
+            ))}
+          </div>
+          <p className="mt-3 text-center text-xs text-ink/60">
+            <Link to="/shipping-returns" className="font-semibold text-brand-600 hover:underline">Shipping &amp; Returns</Link>
+            <span className="mx-2">•</span>
+            <Link to="/privacy" className="font-semibold text-brand-600 hover:underline">Privacy Policy</Link>
+          </p>
+        </FootCard>
       </div>
-      <div className="border-t border-white/25 bg-black/10">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs sm:flex-row">
-          <p>© {new Date().getFullYear()} Mughal Treasure Tech. All prices in PKR.</p>
-          <p className="urdu text-sm">الیکٹرانکس اور بچوں کا سامان</p>
+      <div className="mt-8 text-white" style={{ background: '#14213d' }}>
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="max-w-sm space-y-2">
+            <Logo onBrand />
+            <p className="text-sm text-white/75">Electronics and kids items you can trust, delivered all over Pakistan with Cash on Delivery.</p>
+          </div>
+          <ul className="space-y-1.5 text-sm text-white/90">
+            <li className="flex items-center gap-2"><Phone className="h-4 w-4 text-orange-300" /><a href={waLink()} target="_blank" rel="noopener noreferrer" className="hover:underline">{SITE.phoneDisplay} (WhatsApp)</a></li>
+            <li className="flex items-center gap-2"><Mail className="h-4 w-4 text-orange-300" />{SITE.email}</li>
+            <li className="flex items-center gap-2"><MapPin className="h-4 w-4 text-orange-300" />{SITE.city}</li>
+          </ul>
         </div>
+        <div className="border-t border-white/15 py-3 text-center text-xs text-white/60">© {new Date().getFullYear()} Mughal Treasure Tech. All prices in PKR.</div>
       </div>
     </footer>
   )

@@ -1,8 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { BadgePercent, ChevronLeft, ChevronRight, Headphones, PackageSearch, ToyBrick, Zap } from 'lucide-react'
+import { BadgeCheck, BadgePercent, Banknote, ChevronLeft, ChevronRight, Headphones, Headset, Megaphone, PackageSearch, ToyBrick, Truck, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ProductCard } from '@/components/ProductCard'
-import { Perks } from '@/components/Footer'
 import { Countdown } from '@/components/Countdown'
 import { categories, dropActive, flashActive, products } from '@/data/catalog'
 import type { Product } from '@/data/catalog'
@@ -121,6 +120,60 @@ function CategoryIcons({ hasFlash }: { hasFlash: boolean }) {
   )
 }
 
+function PillTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="relative flex items-center justify-center py-1">
+      <span className="absolute inset-x-1 top-1/2 h-0.5 bg-brand-500/50" />
+      <h2 className="relative flex items-center gap-2 rounded-full bg-brand-500 px-6 py-2 text-lg font-extrabold text-white shadow-md sm:text-xl">{children}</h2>
+    </div>
+  )
+}
+
+const WHY = [
+  { icon: Truck, label: 'All Pakistan Delivery' },
+  { icon: Banknote, label: 'Cash on Delivery' },
+  { icon: BadgeCheck, label: 'Quality Products' },
+  { icon: Headset, label: 'WhatsApp Support' },
+]
+
+function WhyShop() {
+  return (
+    <section className="mx-auto max-w-7xl px-2 pt-4 sm:px-4">
+      <div className="relative rounded-2xl bg-white px-1 pb-4 pt-8 shadow-md ring-1 ring-orange-100">
+        <h2 className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-brand-500 px-6 py-1.5 text-lg font-extrabold text-white shadow sm:text-xl">Why Shop With Us?</h2>
+        <div className="grid grid-cols-4 divide-x divide-orange-100">
+          {WHY.map((w) => (
+            <div key={w.label} className="flex flex-col items-center gap-1.5 px-1 text-center">
+              <w.icon className="h-9 w-9 text-brand-500 sm:h-12 sm:w-12" strokeWidth={1.8} />
+              <span className="text-[11px] font-bold leading-tight text-ink sm:text-base">{w.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function TodayDeals() {
+  return (
+    <section className="mx-auto max-w-7xl px-2 sm:px-4">
+      <Link to="/shop" search={{ sale: true }} className="relative block overflow-hidden rounded-2xl p-3 text-white shadow-md sm:p-5" style={{ background: 'linear-gradient(120deg,#ff8a1f 0%,#f4510a 100%)' }}>
+        <div className="flex items-center gap-2 sm:gap-5">
+          <Megaphone className="h-14 w-14 shrink-0 -rotate-12 drop-shadow sm:h-24 sm:w-24" strokeWidth={1.6} />
+          <div className="min-w-0 flex-1">
+            <p className="text-xl font-black italic leading-[1.05] sm:text-5xl">Today&apos;s<br />Special Deals</p>
+            <span className="mt-1.5 inline-block -skew-x-12 rounded bg-yellow-300 px-2.5 py-1 text-[10px] font-extrabold text-ink sm:text-lg">Quality Products at Affordable Prices</span>
+          </div>
+          <div className="shrink-0 -rotate-6 rounded-lg border-2 border-dashed border-white/70 bg-red-600 px-2.5 py-2 text-center shadow-lg sm:px-5 sm:py-4">
+            <p className="text-sm font-black leading-tight sm:text-3xl">Order Now</p>
+            <p className="text-[9px] font-bold leading-tight sm:text-base">Cash on Delivery<br />Available</p>
+          </div>
+        </div>
+      </Link>
+    </section>
+  )
+}
+
 function BestSellers({ fallback }: { fallback: Array<Product> }) {
   const [rows, setRows] = useState<Array<{ id: string; sold: number }> | null>(null)
   useEffect(() => {
@@ -134,13 +187,14 @@ function BestSellers({ fallback }: { fallback: Array<Product> }) {
   const list = (real ? ranked : [...ranked, ...fallback.filter((p) => !ranked.includes(p))]).slice(0, 10)
   if (!list.length) return null
   return (
-    <Panel title={real ? 'Best Selling Products 🔥' : 'Popular Picks ⭐'} ur={real ? 'سب سے زیادہ بکنے والے' : 'منتخب مصنوعات'} to={more('best')}>
+    <section className="mx-auto max-w-7xl space-y-3 px-2 sm:px-4">
+      <PillTitle>{real ? '★ Best Selling Products' : '★ Popular Picks'}</PillTitle>
       <div className={GRID}>
         {list.map((p, i) => (
           <ProductCard key={p.id} product={p} sold={real ? sold.get(p.id) : undefined} rank={real ? i + 1 : undefined} />
         ))}
       </div>
-    </Panel>
+    </section>
   )
 }
 
@@ -223,11 +277,11 @@ function Home() {
         </Link>
       </section>
 
-      <Panel title="Why Shop With Us?" ur="ہم سے کیوں خریدیں">
-        <Perks bare />
-      </Panel>
+      <WhyShop />
 
       <BestSellers fallback={justForYou} />
+
+      <TodayDeals />
     </div>
   )
 }

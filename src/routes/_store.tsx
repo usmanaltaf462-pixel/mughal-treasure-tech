@@ -23,7 +23,7 @@ function StoreLayout() {
   }, [pathname])
   const hideNav = pathname.startsWith('/product/') || pathname.startsWith('/checkout')
   return (
-    <div className="flex min-h-screen flex-col bg-[#f4f4f4]">
+    <div className="flex min-h-screen flex-col" style={{ background: 'linear-gradient(180deg,#fff1e2 0%,#fff9f3 30%,#ffffff 100%)' }}>
       <Header />
       <main className={'flex-1 ' + (hideNav ? '' : 'pb-16 lg:pb-0')}>
         <Outlet />
