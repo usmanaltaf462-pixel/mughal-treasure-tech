@@ -2,6 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { BadgeCheck, BadgePercent, Banknote, ChevronLeft, ChevronRight, Headphones, Headset, Megaphone, PackageSearch, ToyBrick, Truck, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ProductCard } from '@/components/ProductCard'
+import { WhatsAppOffers } from '@/components/WhatsAppOffers'
 import { Countdown } from '@/components/Countdown'
 import { categories, dropActive, flashActive, products } from '@/data/catalog'
 import type { Product } from '@/data/catalog'
@@ -282,6 +283,8 @@ function Home() {
       <BestSellers fallback={justForYou} />
 
       <TodayDeals />
+
+      <WhatsAppOffers />
     </div>
   )
 }

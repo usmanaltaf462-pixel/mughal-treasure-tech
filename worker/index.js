@@ -49,6 +49,7 @@ async function hashIp(ip) {
 }
 const CHAT_SCHEMA = `CREATE TABLE IF NOT EXISTS chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, ip TEXT, q TEXT, a TEXT)`
 const NOTES_SCHEMA = `CREATE TABLE IF NOT EXISTS ai_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, q TEXT NOT NULL, a TEXT NOT NULL, ts TEXT)`
+const SUBS_SCHEMA = `CREATE TABLE IF NOT EXISTS subscribers (phone10 TEXT PRIMARY KEY, phone TEXT NOT NULL, ts TEXT NOT NULL, ip TEXT)`
 const VISITS_SCHEMA = `CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, ts TEXT NOT NULL, path TEXT, visitor TEXT, ref TEXT, country TEXT, city TEXT, device TEXT)`
 const pkDay = (offsetMs = 0) => new Date(Date.now() + 5 * 3600e3 - offsetMs).toISOString().slice(0, 10) // Pakistan time (UTC+5)
 let ready = false
@@ -59,6 +60,7 @@ async function ensure(env) {
   await env.DB.prepare(VISITS_SCHEMA).run()
   await env.DB.prepare(CHAT_SCHEMA).run()
   await env.DB.prepare(NOTES_SCHEMA).run()
+  await env.DB.prepare(SUBS_SCHEMA).run()
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS visits_day ON visits(day)').run()
   try { await env.DB.prepare('ALTER TABLE orders ADD COLUMN tracking TEXT').run() } catch (e) { /* column already exists */ }
   for (const col of ['ip TEXT', 'flags TEXT', 'phone10 TEXT']) {
@@ -335,6 +337,21 @@ export default {
         return new Response(JSON.stringify(top), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' } })
       } catch (e) { return json([]) }
     }
+    if (url.pathname === '/api/subscribe' && req.method === 'POST') {
+      try {
+        const b = await req.json()
+        if (!b.consent) return json({ error: 'Pehle ijazat ka tick lagayein.' }, 400)
+        const p10 = digits(b.phone)
+        if (!/^3\d{9}$/.test(p10)) return json({ error: 'Sahi mobile number likhein (jaise 03001234567).' }, 400)
+        await ensure(env)
+        const ip = await hashIp(req.headers.get('cf-connecting-ip') || 'unknown')
+        const since = new Date(Date.now() - 864e5).toISOString()
+        const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM subscribers WHERE ip = ? AND ts > ?').bind(ip, since).first()
+        if (c && c.n >= 5) return json({ error: 'Aaj ke liye bohat numbers ho gaye, kal dobara try karein.' }, 429)
+        await env.DB.prepare('INSERT OR IGNORE INTO subscribers (phone10, phone, ts, ip) VALUES (?,?,?,?)').bind(p10, '92' + p10, new Date().toISOString(), ip).run()
+        return json({ ok: true })
+      } catch (e) { return json({ error: 'Kuch masla aa gaya, dobara try karein.' }, 400) }
+    }
     if (!env.ADMIN_PASSWORD || !env.GITHUB_TOKEN) return json({ error: 'Server is not set up yet (missing secrets).' }, 500)
     if (!same(req.headers.get('x-admin-key') || '', env.ADMIN_PASSWORD)) {
       await new Promise((r) => setTimeout(r, 800))
@@ -377,6 +394,17 @@ export default {
         const { id } = await req.json()
         await ensure(env)
         await env.DB.prepare('DELETE FROM ai_notes WHERE id = ?').bind(Number(id)).run()
+        return json({ ok: true })
+      }
+      if (url.pathname === '/api/admin-subs' && req.method === 'GET') {
+        await ensure(env)
+        const { results } = await env.DB.prepare('SELECT phone10, phone, ts FROM subscribers ORDER BY ts DESC LIMIT 1000').all()
+        return json(results)
+      }
+      if (url.pathname === '/api/sub-delete' && req.method === 'POST') {
+        const { phone10 } = await req.json()
+        await ensure(env)
+        await env.DB.prepare('DELETE FROM subscribers WHERE phone10 = ?').bind(digits(phone10)).run()
         return json({ ok: true })
       }
       if (url.pathname === '/api/admin-chats' && req.method === 'GET') {

@@ -136,7 +136,7 @@ function Admin() {
   const [stock, setStock] = useState('20')
   const [feat, setFeat] = useState(true)
   const [f, setF] = useState(empty)
-  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach'>('products')
+  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers'>('products')
   const [orders, setOrders] = useState<P[] | null>(null)
   const [customers, setCustomers] = useState<P[] | null>(null)
   const [reviews, setReviews] = useState<P[] | null>(null)
@@ -145,6 +145,8 @@ function Admin() {
   const [stats, setStats] = useState<P | null>(null)
   const [chats, setChats] = useState<P[] | null>(null)
   const [notes, setNotes] = useState<P[] | null>(null)
+  const [subs, setSubs] = useState<P[] | null>(null)
+  const [offerMsg, setOfferMsg] = useState('')
   const [noteQ, setNoteQ] = useState('')
   const [noteA, setNoteA] = useState('')
   const [shareFor, setShareFor] = useState<P | null>(null)
@@ -189,6 +191,19 @@ function Admin() {
     await api(o.blocked ? '/api/unblock' : '/api/block', { phone: o.phone })
     setOrders(await api('/api/orders')); setMsg('✅ Ho gaya')
   })
+  const loadSubs = () => run('Numbers load ho rahe hain…', async () => {
+    setSubs(await api('/api/admin-subs'))
+    setOfferMsg((m) => m || `Assalam o Alaikum! Mughal Treasure Tech ki taraf se aaj ka offer: (yahan offer likhein). Dekhein: ${location.origin}\nAgar ye messages nahi chahiye to STOP likh dein.`)
+    setMsg('')
+  })
+  const delSub = (c: P) => confirm(`${c.phone} ko list se hata dein?`) && run('Delete ho raha hai…', async () => {
+    await api('/api/sub-delete', { phone10: c.phone10 })
+    setSubs((subs || []).filter((x) => x.phone10 !== c.phone10)); setMsg('✅ Hata diya')
+  })
+  const subsCsv = () => {
+    const csv = ['Phone,Date', ...(subs || []).map((c) => `${c.phone},${c.ts}`)].join('\n')
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'whatsapp-offers-numbers.csv'; a.click()
+  }
   const loadNotes = () => run('Load ho raha hai…', async () => { setNotes(await api('/api/admin-notes')); setMsg('') })
   const addNote = () => run('Save ho raha hai…', async () => {
     await api('/api/note-add', { q: noteQ, a: noteA })
@@ -203,7 +218,7 @@ function Admin() {
   const loadCustomers = () => run('Customers load ho rahe hain…', async () => { setCustomers(await api('/api/customers')); setMsg('') })
   const loadReviews = () => run('Reviews load ho rahe hain…', async () => { setReviews(await api('/api/admin-reviews')); setMsg('') })
   const loadStats = () => run('Visitors load ho rahe hain…', async () => { setStats(await api('/api/stats')); setMsg('') })
-  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach') => {
+  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers') => {
     setTab(t)
     if (t === 'orders' || t === 'sales') loadOrders()
     if (t === 'customers') loadCustomers()
@@ -211,6 +226,7 @@ function Admin() {
     if (t === 'visitors') loadStats()
     if (t === 'chats') loadChats()
     if (t === 'teach') loadNotes()
+    if (t === 'offers') loadSubs()
   }
   const reviewStatus = (r: P, status: string) => run('Update ho raha hai…', async () => {
     await api('/api/review-status', { id: r.id, status })
@@ -353,7 +369,7 @@ function Admin() {
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach'] as const).map((t) => (
+            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers'] as const).map((t) => (
               <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t}</button>
             ))}
           </div>
@@ -400,6 +416,26 @@ function Admin() {
             <a className="rounded-full bg-[#1877f2] px-4 py-2 text-sm font-semibold text-white" target="_blank" rel="noreferrer" href={'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(location.origin)}>Facebook</a>
             <button className="rounded-full bg-black/10 px-4 py-2 text-sm font-semibold" onClick={copySite}>Link copy</button>
           </div>
+          {tab === 'offers' && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-bold">WhatsApp offers ke numbers ({subs?.length ?? 0})</h2>
+                <button className="rounded-full bg-black/5 px-4 py-2 text-sm font-semibold" disabled={!subs?.length} onClick={subsCsv}>CSV download</button>
+              </div>
+              <p className="text-xs text-black/60">Ye wo log hain jinhon ne site par khud number likh kar offers ki ijazat di. Neeche message likhein, phir har number ke saath "WhatsApp bhejein" dabayein, WhatsApp us message ke saath khulega aur aap Send dabayen. Ek din mein 20-30 se zyada logon ko na bhejein aur kisi ne STOP likha ho to usay yahan se hata dein, warna WhatsApp aap ka number block kar sakta hai.</p>
+              <textarea className={inp} rows={5} value={offerMsg} onChange={(e) => setOfferMsg(e.target.value)} />
+              {(subs || []).map((c) => (
+                <div key={c.phone10} className="flex items-center justify-between gap-2 rounded-2xl border border-black/10 p-3 text-sm">
+                  <div><div className="font-semibold">{c.phone}</div><div className="text-xs text-black/50">{new Date(c.ts).toLocaleDateString()}</div></div>
+                  <div className="flex gap-3">
+                    <a className="font-semibold text-[#128c4a]" target="_blank" rel="noreferrer" href={`https://wa.me/${c.phone}?text=${encodeURIComponent(offerMsg)}`}>WhatsApp bhejein</a>
+                    <button className="font-semibold text-red-600" disabled={busy} onClick={() => delSub(c)}>Hatayen</button>
+                  </div>
+                </div>
+              ))}
+              {subs && !subs.length && <p className="text-black/50">Abhi kisi ne number nahi diya.</p>}
+            </section>
+          )}
           {tab === 'teach' && (
             <section className="space-y-3">
               <h2 className="font-bold">AI ko sikhayein</h2>
