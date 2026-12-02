@@ -1,5 +1,34 @@
 [
   {
+    "id": "p-1796232999873",
+    "slug": "monster-earbuds-r0zk",
+    "name": "Monster Earbuds",
+    "nameUr": "Monster Earbuds",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/monster-earbuds-r0zk-1.webp",
+      "/img/monster-earbuds-r0zk-2.webp",
+      "/img/monster-earbuds-r0zk-3.webp"
+    ],
+    "shortDescription": "Portable wireless earbuds",
+    "description": "These earbuds are designed for easy use and come with a charging case. They have a sleek and modern design that fits comfortably in your ears. The earbuds are also water-resistant, making them perfect for use during exercise or outdoor activities.",
+    "highlights": [
+      "Wireless connectivity",
+      "Portable charging case",
+      "Water-resistant design",
+      "Comfortable fit"
+    ],
+    "price": 2500,
+    "salePrice": 1950,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-02",
+    "og": "/img/og-monster-earbuds-r0zk.jpg"
+  },
+  {
     "id": "p-1795963931838",
     "slug": "i12-tws-airpods-jyrh",
     "name": "i12 TWS Airpods",
