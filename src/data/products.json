@@ -1,5 +1,34 @@
 [
   {
+    "id": "p-1796302118320",
+    "slug": "wireless-earbuds-wh4g",
+    "name": "Wireless Earbuds",
+    "nameUr": "وايرلس ايربڈس",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/wireless-earbuds-wh4g-1.webp",
+      "/img/wireless-earbuds-wh4g-2.webp",
+      "/img/wireless-earbuds-wh4g-3.webp"
+    ],
+    "shortDescription": "Enjoy high-quality sound on the go.",
+    "description": "These wireless earbuds offer a sleek and modern design. They are compact and easy to carry, making them perfect for travel or everyday use. With their wireless technology, you can enjoy your music or take calls without the hassle of tangled cords.",
+    "highlights": [
+      "Wireless connectivity",
+      "Compact design",
+      "High-quality sound",
+      "Long-lasting battery"
+    ],
+    "price": 2150,
+    "salePrice": 1850,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-03",
+    "og": "/img/og-wireless-earbuds-wh4g.jpg"
+  },
+  {
     "id": "p-1796232999873",
     "slug": "monster-earbuds-r0zk",
     "name": "Monster Earbuds",
