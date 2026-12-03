@@ -1,5 +1,34 @@
 [
   {
+    "id": "p-1796314873225",
+    "slug": "gionee-earphones-huvd",
+    "name": "Gionee Earphones",
+    "nameUr": "Gionee Earphones",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/gionee-earphones-huvd-1.webp",
+      "/img/gionee-earphones-huvd-2.webp",
+      "/img/gionee-earphones-huvd-3.webp"
+    ],
+    "shortDescription": "Gionee Earphones for Music",
+    "description": "Gionee Earphones are designed for music lovers. They are white and have a long cord. The earbuds are white and have a small hole for the microphone.",
+    "highlights": [
+      "Comfortable fit",
+      "Good sound quality",
+      "Long cord",
+      "Easy to use"
+    ],
+    "price": 400,
+    "salePrice": 300,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-03",
+    "og": "/img/og-gionee-earphones-huvd.jpg"
+  },
+  {
     "id": "p-1796302118320",
     "slug": "wireless-earbuds-wh4g",
     "name": "Wireless Earbuds",
