@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { BadgeCheck, BadgePercent, Banknote, ChevronLeft, ChevronRight, Headphones, Headset, Megaphone, PackageSearch, ToyBrick, Truck, Zap } from 'lucide-react'
+import { BadgeCheck, BadgePercent, Banknote, ChevronLeft, ChevronRight, Headphones, Headset, Megaphone, PackageSearch, ToyBrick, Truck, Zap, Tag } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ProductCard } from '@/components/ProductCard'
 import { WhatsAppOffers } from '@/components/WhatsAppOffers'
@@ -98,7 +98,7 @@ function CategoryIcons({ hasFlash }: { hasFlash: boolean }) {
       <div className="no-scrollbar flex gap-4 overflow-x-auto rounded-xl bg-white px-4 py-3 shadow-sm md:justify-center md:gap-8">
         {categories.map((c, i) => (
           <Link key={c.id} to="/shop" search={{ category: c.slug }} className="shrink-0">
-            <span className={circle} style={{ background: colors[i % 2] }}>{icons[c.slug] || <Headphones className="h-6 w-6" />}</span>
+            <span className={circle} style={{ background: colors[i % 2] }}>{icons[c.slug] || <Tag className="h-6 w-6" />}</span>
             <span className={label}>{c.name}</span>
           </Link>
         ))}

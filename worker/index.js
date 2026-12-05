@@ -151,7 +151,15 @@ async function askAI(env, messages) {
 
 const IMG_PATH = /^public\/img\/[a-z0-9-]{1,80}\.(webp|jpg)$/
 
-async function commit(env, products, images) {
+const CATFILE = 'src/data/categories.json'
+async function getCategories(env) {
+  const res = await fetch(`https://api.github.com/repos/${REPO}/contents/${CATFILE}?ref=${BRANCH}`, {
+    headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github.raw+json', 'user-agent': 'mughal-treasure-admin' },
+  })
+  if (!res.ok) throw new Error(`GitHub ${res.status}`)
+  return JSON.parse(await res.text())
+}
+async function commit(env, products, images, categories) {
   if (!Array.isArray(products)) throw new Error('products must be a list')
   for (const p of products) {
     if (!p || typeof p.slug !== 'string' || typeof p.name !== 'string' || typeof p.price !== 'number') throw new Error('Bad product data')
@@ -162,6 +170,18 @@ async function commit(env, products, images) {
     if (typeof b64 !== 'string' || b64.length > 2_000_000) throw new Error('Image too large')
     const blob = await gh(env, '/git/blobs', { method: 'POST', body: JSON.stringify({ content: b64, encoding: 'base64' }) })
     entries.push({ path, mode: '100644', type: 'blob', sha: blob.sha })
+  }
+  if (categories !== undefined) {
+    if (!Array.isArray(categories) || categories.length < 1 || categories.length > 30) throw new Error('Bad categories')
+    const ids = new Set()
+    for (const c of categories) {
+      if (!c || !/^c-[a-z0-9-]{1,40}$/.test(c.id) || !/^[a-z0-9-]{1,40}$/.test(c.slug) || typeof c.name !== 'string' || !c.name.trim() || c.name.length > 60 || typeof c.image !== 'string' || !/^\/img\/[a-z0-9-]{1,80}\.(webp|jpg)$/.test(c.image)) throw new Error('Bad category data')
+      if (ids.has(c.id)) throw new Error('Duplicate category')
+      ids.add(c.id)
+    }
+    for (const p of products) if (!ids.has(p.categoryId)) throw new Error('Kisi product ki category maujood nahi')
+    const cb = await gh(env, '/git/blobs', { method: 'POST', body: JSON.stringify({ content: JSON.stringify(categories.map((c) => ({ id: c.id, slug: c.slug, name: c.name.trim(), nameUr: String(c.nameUr || c.name).slice(0, 60), image: c.image })), null, 2) + '\n', encoding: 'utf-8' }) })
+    entries.push({ path: CATFILE, mode: '100644', type: 'blob', sha: cb.sha })
   }
   const jsonBlob = await gh(env, '/git/blobs', { method: 'POST', body: JSON.stringify({ content: JSON.stringify(products, null, 2) + '\n', encoding: 'utf-8' }) })
   entries.push({ path: FILE, mode: '100644', type: 'blob', sha: jsonBlob.sha })
@@ -359,6 +379,7 @@ export default {
     }
     try {
       if (url.pathname === '/api/products' && req.method === 'GET') return json(await getProducts(env))
+      if (url.pathname === '/api/categories' && req.method === 'GET') return json(await getCategories(env))
       if (url.pathname === '/api/stats' && req.method === 'GET') {
         await ensure(env)
         const today = pkDay(), d7 = pkDay(6 * 864e5), d30 = pkDay(29 * 864e5), d14 = pkDay(13 * 864e5)
@@ -467,8 +488,8 @@ export default {
         return json(await describe(env, image, typeof hint === 'string' ? hint.slice(0, 80) : ''))
       }
       if (url.pathname === '/api/commit' && req.method === 'POST') {
-        const { products, images } = await req.json()
-        return json({ ok: true, sha: await commit(env, products, images) })
+        const { products, images, categories } = await req.json()
+        return json({ ok: true, sha: await commit(env, products, images, categories) })
       }
       return json({ error: 'Not found' }, 404)
     } catch (e) {

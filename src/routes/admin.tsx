@@ -136,7 +136,7 @@ function Admin() {
   const [stock, setStock] = useState('20')
   const [feat, setFeat] = useState(true)
   const [f, setF] = useState(empty)
-  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers'>('products')
+  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories'>('products')
   const [orders, setOrders] = useState<P[] | null>(null)
   const [customers, setCustomers] = useState<P[] | null>(null)
   const [reviews, setReviews] = useState<P[] | null>(null)
@@ -146,6 +146,10 @@ function Admin() {
   const [chats, setChats] = useState<P[] | null>(null)
   const [notes, setNotes] = useState<P[] | null>(null)
   const [subs, setSubs] = useState<P[] | null>(null)
+  const [cats, setCats] = useState<P[]>([])
+  const [cName, setCName] = useState('')
+  const [cUr, setCUr] = useState('')
+  const [cImg, setCImg] = useState('')
   const [offerMsg, setOfferMsg] = useState('')
   const [noteQ, setNoteQ] = useState('')
   const [noteA, setNoteA] = useState('')
@@ -185,6 +189,8 @@ function Admin() {
   }
   const login = () => run('Login ho raha hai…', async () => {
     try { localStorage.setItem('adminKey', key); localStorage.setItem('mt-owner', '1') } catch { /* ignore */ }
+    const cs: P[] = await api('/api/categories')
+    setCats(cs); setCat((c) => (cs.some((x) => x.id === c) ? c : cs[0]?.id || c))
     setProducts(await api('/api/products')); setMsg('')
   })
   const toggleBlock = (o: P) => confirm(o.blocked ? 'Is number ko unblock karein?' : `${o.phone} ko block karein? Is number ke aage ke orders khud "cancelled" mark ho jayenge (customer ko pata nahi chalega).`) && run('Update ho raha hai…', async () => {
@@ -218,7 +224,7 @@ function Admin() {
   const loadCustomers = () => run('Customers load ho rahe hain…', async () => { setCustomers(await api('/api/customers')); setMsg('') })
   const loadReviews = () => run('Reviews load ho rahe hain…', async () => { setReviews(await api('/api/admin-reviews')); setMsg('') })
   const loadStats = () => run('Visitors load ho rahe hain…', async () => { setStats(await api('/api/stats')); setMsg('') })
-  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers') => {
+  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories') => {
     setTab(t)
     if (t === 'orders' || t === 'sales') loadOrders()
     if (t === 'customers') loadCustomers()
@@ -227,6 +233,7 @@ function Admin() {
     if (t === 'chats') loadChats()
     if (t === 'teach') loadNotes()
     if (t === 'offers') loadSubs()
+    if (t === 'categories') run('Categories load ho rahi hain…', async () => { setCats(await api('/api/categories')); setMsg('') })
   }
   const reviewStatus = (r: P, status: string) => run('Update ho raha hai…', async () => {
     await api('/api/review-status', { id: r.id, status })
@@ -269,15 +276,42 @@ function Admin() {
     setImgs(await Promise.all(Array.from(files).slice(0, 4).map(shrink)))
   }
   const generate = () => run('AI photo dekh raha hai (10-20 second)…', async () => {
-    const d = await api('/api/describe', { image: imgs[0], hint: cat === 'c-kids' ? 'kids item' : 'electronics' })
+    const d = await api('/api/describe', { image: imgs[0], hint: (cats.find((c) => c.id === cat)?.name || 'product').toLowerCase() })
     setF({ name: d.name, nameUr: d.nameUr, shortDescription: d.shortDescription, description: d.description, highlights: d.highlights.join('\n') })
     setMsg('✅ Tayyar. Ab check karke edit kar lein.')
   })
-  const commit = (list: P[], images: Record<string, string> = {}, done: string) =>
+  const commit = (list: P[], images: Record<string, string> = {}, done: string, newCats?: P[]) =>
     run('Publish ho raha hai…', async () => {
-      await api('/api/commit', { products: list, images })
-      setProducts(list); setMsg('✅ ' + done)
+      await api('/api/commit', { products: list, images, ...(newCats ? { categories: newCats } : {}) })
+      setProducts(list); if (newCats) setCats(newCats); setMsg('✅ ' + done)
     })
+  const setCategory = (p: P, id: string) => commit((products || []).map((x) => (x.id === p.id ? { ...x, categoryId: id } : x)), {}, 'Category badal gayi (1-2 minute mein site par).')
+  const addCategory = () => run('Category ban rahi hai…', async () => {
+    const name = cName.trim()
+    if (!name) throw new Error('Category ka naam likhein')
+    const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'cat-' + Date.now().toString(36)
+    const taken = new Set(cats.map((c) => c.slug)); let slug = base; let n = 2
+    while (taken.has(slug)) slug = `${base}-${n++}`
+    const images: Record<string, string> = {}; let image = '/img/cat-default.webp'
+    if (cImg) { images[`public/img/cat-${slug}.webp`] = cImg.split(',')[1]; image = `/img/cat-${slug}.webp` }
+    const next = [...cats, { id: 'c-' + slug, slug, name, nameUr: cUr.trim() || name, image }]
+    await api('/api/commit', { products: products || [], images, categories: next })
+    setCats(next); setCName(''); setCUr(''); setCImg(''); setMsg('✅ Category ban gayi. 1-2 minute mein site par nazar aayegi.')
+  })
+  const renameCategory = (c: P) => {
+    const nn = prompt('Category ka naam:', c.name); if (nn === null || !nn.trim()) return
+    const nu = prompt('Urdu naam (khali = wahi naam):', c.nameUr === c.name ? '' : c.nameUr); if (nu === null) return
+    const next = cats.map((x) => (x.id === c.id ? { ...x, name: nn.trim(), nameUr: nu.trim() || nn.trim() } : x))
+    run('Save ho raha hai…', async () => { await api('/api/commit', { products: products || [], images: {}, categories: next }); setCats(next); setMsg('✅ Naam badal gaya (1-2 minute mein site par).') })
+  }
+  const delCategory = (c: P) => {
+    const n = (products || []).filter((p) => p.categoryId === c.id).length
+    if (n) return setMsg(`❌ Is category mein ${n} products hain. Pehle unhein kisi doosri category mein bhej dein.`)
+    if (cats.length <= 1) return setMsg('❌ Kam az kam ek category zaroori hai.')
+    if (!confirm(`"${c.name}" category delete karein?`)) return
+    const next = cats.filter((x) => x.id !== c.id)
+    run('Delete ho rahi hai…', async () => { await api('/api/commit', { products: products || [], images: {}, categories: next }); setCats(next); setMsg('✅ Category hat gayi (1-2 minute mein site se).') })
+  }
   const publish = async () => {
     if (!imgs.length || !f.name || !price) return setMsg('Photo, naam aur qeemat zaroori hain.')
     const slug = f.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) + '-' + Date.now().toString(36).slice(-4)
@@ -369,7 +403,7 @@ function Admin() {
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers'] as const).map((t) => (
+            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories'] as const).map((t) => (
               <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t}</button>
             ))}
           </div>
@@ -550,13 +584,41 @@ function Admin() {
               {reviews && !reviews.length && <p className="text-black/50">Abhi koi review nahi.</p>}
             </section>
           )}
+          {tab === 'categories' && (
+            <section className="space-y-3">
+              <h2 className="font-bold">Categories ({cats.length})</h2>
+              <div className="space-y-2 rounded-2xl border border-black/10 p-3">
+                <h3 className="text-sm font-semibold">Nayi category banayein</h3>
+                <input className={inp} placeholder="Category ka naam (jaise: Home Appliances)" value={cName} maxLength={60} onChange={(e) => setCName(e.target.value)} />
+                <input className={inp} placeholder="Urdu naam (optional)" value={cUr} maxLength={60} onChange={(e) => setCUr(e.target.value)} />
+                <div className="flex items-center gap-3 text-sm">
+                  <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; setCImg(f ? await shrink(f) : '') }} />
+                  {cImg && <img src={cImg} alt="" className="h-14 w-14 rounded-lg object-cover" />}
+                </div>
+                <p className="text-xs text-black/50">Photo optional hai. Na dein to ek aam tasveer lagti hai.</p>
+                <button className={btn} disabled={busy || !cName.trim()} onClick={addCategory}>Category banayein</button>
+              </div>
+              {cats.map((c) => (
+                <div key={c.id} className="flex items-center gap-3 rounded-xl border border-black/10 p-2">
+                  <img src={c.image} alt="" className="h-14 w-14 rounded-lg object-cover" />
+                  <div className="min-w-0 flex-1 text-sm">
+                    <div className="truncate font-semibold">{c.name}</div>
+                    <div className="text-black/50">{(products || []).filter((p) => p.categoryId === c.id).length} products</div>
+                  </div>
+                  <button className="text-sm font-semibold text-brand-600" disabled={busy} onClick={() => renameCategory(c)}>Naam</button>
+                  <button className="text-sm font-semibold text-red-600" disabled={busy} onClick={() => delCategory(c)}>Delete</button>
+                </div>
+              ))}
+              <p className="text-xs text-black/50">Product ki category badalne ke liye Products tab mein us product ke neeche wala dropdown istemal karein. Nayi category site par 1-2 minute baad nazar aati hai.</p>
+            </section>
+          )}
           {tab === 'products' && (<>
           <section className="space-y-3 rounded-2xl border border-black/10 p-4">
             <h2 className="font-bold">Naya product</h2>
             <input type="file" accept="image/*" multiple onChange={(e) => pick(e.target.files)} />
             <div className="flex gap-2">{imgs.map((d, i) => <img key={i} src={d} alt="" className="h-20 w-20 rounded-lg object-cover" />)}</div>
             <select className={inp} value={cat} onChange={(e) => setCat(e.target.value)}>
-              <option value="c-electronics">Electronics</option><option value="c-kids">Kids Items</option>
+              {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <div className="grid grid-cols-3 gap-2">
               <input className={inp} inputMode="numeric" placeholder="Qeemat" value={price} onChange={(e) => setPrice(e.target.value)} />
@@ -577,7 +639,8 @@ function Admin() {
             {products.map((p) => (
               <div key={p.id} className={'flex items-center gap-3 rounded-xl border border-black/10 p-2 ' + (p.hidden ? 'opacity-50' : '')}>
                 <img src={p.images[0]} alt="" className="h-14 w-14 rounded-lg object-cover" />
-                <div className="min-w-0 flex-1 text-sm"><div className="truncate font-semibold">{p.name}</div><div>Rs {curPrice(p)} · stock {p.stock}{p.featured ? ' · ★' : ''}{flashOn(p) ? ' · ⚡' : ''}{p.hidden ? ' · HIDDEN' : ''}</div></div>
+                <div className="min-w-0 flex-1 text-sm"><div className="truncate font-semibold">{p.name}</div><div>Rs {curPrice(p)} · stock {p.stock}{p.featured ? ' · ★' : ''}{flashOn(p) ? ' · ⚡' : ''}{p.hidden ? ' · HIDDEN' : ''}</div>
+                  <select className="mt-1 max-w-full rounded-lg border border-black/15 bg-white px-1.5 py-0.5 text-xs" value={p.categoryId} disabled={busy} onChange={(e) => setCategory(p, e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
                 <div className="flex max-w-[48%] flex-wrap justify-end gap-x-3 gap-y-1">
                 <button className="text-sm font-semibold text-green-700" onClick={() => openShare(p)}>Share</button>
                 <button className="text-sm font-semibold text-fuchsia-600" disabled={busy} onClick={() => flash(p)}>{flashOn(p) ? 'Flash band' : '⚡ Flash'}</button>

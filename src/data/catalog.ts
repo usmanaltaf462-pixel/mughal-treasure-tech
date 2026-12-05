@@ -1,3 +1,4 @@
+import categoryData from './categories.json'
 import productData from './products.json'
 /**
  * STUB DATA — storefront catalog fixtures.
@@ -43,10 +44,7 @@ export interface Product {
   createdAt: string
 }
 
-export const categories: Array<Category> = [
-  { id: 'c-electronics', slug: 'electronics', name: 'Electronics', nameUr: 'الیکٹرانکس', image: '/img/cat-electronics.webp' },
-  { id: 'c-kids', slug: 'kids', name: 'Kids Items', nameUr: 'بچوں کا سامان', image: '/img/cat-kids.webp' },
-]
+export const categories: Array<Category> = categoryData as Array<Category>
 
 // Products live in products.json (managed from the /admin page).
 const allProducts = productData as Array<Product>

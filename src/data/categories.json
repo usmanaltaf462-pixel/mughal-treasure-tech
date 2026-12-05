@@ -1,0 +1,16 @@
+[
+  {
+    "id": "c-electronics",
+    "slug": "electronics",
+    "name": "Electronics",
+    "nameUr": "الیکٹرانکس",
+    "image": "/img/cat-electronics.webp"
+  },
+  {
+    "id": "c-kids",
+    "slug": "kids",
+    "name": "Kids Items",
+    "nameUr": "بچوں کا سامان",
+    "image": "/img/cat-kids.webp"
+  }
+]
