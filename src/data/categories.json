@@ -12,5 +12,12 @@
     "name": "Kids Items",
     "nameUr": "بچوں کا سامان",
     "image": "/img/cat-kids.webp"
+  },
+  {
+    "id": "c-handsfree",
+    "slug": "handsfree",
+    "name": "Handsfree",
+    "nameUr": "ہینڈز فری",
+    "image": "/img/cat-handsfree.webp"
   }
 ]
