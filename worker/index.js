@@ -7,12 +7,14 @@ const FILE = 'src/data/products.json'
 const MODEL = '@cf/meta/llama-3.2-11b-vision-instruct'
 
 const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 
-function same(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false
+async function same(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false
+  const h = async (v) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)))
+  const [x, y] = await Promise.all([h(a), h(b)])
   let r = 0
-  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  for (let i = 0; i < x.length; i++) r |= x[i] ^ y[i]
   return r === 0
 }
 
@@ -50,6 +52,22 @@ async function hashIp(ip) {
 const CHAT_SCHEMA = `CREATE TABLE IF NOT EXISTS chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, ip TEXT, q TEXT, a TEXT)`
 const NOTES_SCHEMA = `CREATE TABLE IF NOT EXISTS ai_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, q TEXT NOT NULL, a TEXT NOT NULL, ts TEXT)`
 const SUBS_SCHEMA = `CREATE TABLE IF NOT EXISTS subscribers (phone10 TEXT PRIMARY KEY, phone TEXT NOT NULL, ts TEXT NOT NULL, ip TEXT)`
+const RATE_SCHEMA = `CREATE TABLE IF NOT EXISTS rate_log (ip TEXT NOT NULL, kind TEXT NOT NULL, ts TEXT NOT NULL)`
+async function tooMany(env, ip, kind, max, windowMs) {
+  const since = new Date(Date.now() - windowMs).toISOString()
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM rate_log WHERE ip = ? AND kind = ? AND ts > ?').bind(ip, kind, since).first()
+  return !!r && r.n >= max
+}
+async function noteHit(env, ip, kind) {
+  await env.DB.prepare('INSERT INTO rate_log (ip, kind, ts) VALUES (?,?,?)').bind(ip, kind, new Date().toISOString()).run()
+  if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM rate_log WHERE ts < ?').bind(new Date(Date.now() - 864e5).toISOString()).run()
+}
+const hitMap = new Map() // best-effort limit for page-view counting, per server instance
+function hitLimited(ip) {
+  const now = Date.now(); const e = hitMap.get(ip)
+  if (!e || now - e.t > 600000) { if (hitMap.size > 5000) hitMap.clear(); hitMap.set(ip, { t: now, n: 1 }); return false }
+  e.n++; return e.n > 200
+}
 const VISITS_SCHEMA = `CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, ts TEXT NOT NULL, path TEXT, visitor TEXT, ref TEXT, country TEXT, city TEXT, device TEXT)`
 const pkDay = (offsetMs = 0) => new Date(Date.now() + 5 * 3600e3 - offsetMs).toISOString().slice(0, 10) // Pakistan time (UTC+5)
 let ready = false
@@ -58,6 +76,8 @@ async function ensure(env) {
   await env.DB.prepare(SCHEMA).run()
   await env.DB.prepare(REVIEWS_SCHEMA).run()
   await env.DB.prepare(VISITS_SCHEMA).run()
+  await env.DB.prepare(RATE_SCHEMA).run()
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS rate_ip_kind ON rate_log(ip, kind, ts)').run()
   await env.DB.prepare(CHAT_SCHEMA).run()
   await env.DB.prepare(NOTES_SCHEMA).run()
   await env.DB.prepare(SUBS_SCHEMA).run()
@@ -78,7 +98,7 @@ async function saveOrder(env, o, req) {
   const c = (o && o.customer) || {}
   if (!o || !o.id || !c.name || !c.phone || !Array.isArray(o.items) || !o.items.length || o.items.length > 40) throw new Error('Bad order')
   await ensure(env)
-  const items = o.items.map((i) => ({ name: str(i.name, 120), qty: num(i.qty), unitPrice: num(i.unitPrice), productId: str(i.productId, 40) }))
+  const items = o.items.map((i) => ({ name: str(i.name, 120), qty: Math.min(num(i.qty), 50), unitPrice: num(i.unitPrice), productId: str(i.productId, 40) }))
   // Quiet checks for suspicious orders. The customer never sees any of this.
   const phone10 = digits(c.phone)
   const ip = await hashIp(req.headers.get('cf-connecting-ip') || 'unknown')
@@ -90,6 +110,7 @@ async function saveOrder(env, o, req) {
     one("SELECT COUNT(*) AS n FROM orders WHERE phone10 = ? AND status = 'cancelled'", phone10),
     one('SELECT 1 AS x FROM blocked WHERE phone10 = ?', phone10),
   ])
+  if (byIp && byIp.n >= 30) throw new Error('Too many orders')
   const flags = []
   if (!/^3\d{9}$/.test(phone10)) flags.push('Phone number mobile jaisa nahi lagta')
   if (str(c.address, 300).trim().length < 15) flags.push('Address bohat chhota hai')
@@ -98,6 +119,15 @@ async function saveOrder(env, o, req) {
   if (byIp && byIp.n >= 2) flags.push(`Ek hi internet se 24 ghante mein ${byIp.n + 1} orders`)
   if (cancelled && cancelled.n >= 2) flags.push(`Is number ke ${cancelled.n} pehle orders cancel hue`)
   if (num(o.total) > 15000) flags.push('Bara order, pehle zaroor confirm karein')
+  // Compare the prices in the order with the real site prices (catches edited/fake orders).
+  let wrong = 0
+  for (const it of items) {
+    const p = PRODUCTS.find((x) => x.id === it.productId)
+    if (!p) { if (wrong++ < 3) flags.push('Order mein aisa product hai jo site par nahi'); continue }
+    const valid = [p.price, p.salePrice, p.flashPrice].filter((v) => typeof v === 'number')
+    if (!valid.includes(it.unitPrice) && wrong++ < 3) flags.push(`${p.name}: qeemat site se match nahi karti (order mein Rs ${it.unitPrice})`)
+    if (it.qty > 20) flags.push(`${p.name}: bohat zyada tadad (${it.qty})`)
+  }
   let status = 'new'
   if (blocked) { flags.unshift('BLOCKED number'); status = 'cancelled' }
   await env.DB.prepare('INSERT OR IGNORE INTO orders (id, created_at, status, name, phone, city, address, notes, items, subtotal, delivery, total, ip, flags, phone10) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -266,6 +296,10 @@ export default {
       try { return await productPage(req, env, url) } catch (e) { return env.ASSETS.fetch(req) }
     }
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
+    if (req.method !== 'GET') {
+      const origin = req.headers.get('origin')
+      if (origin && origin !== url.origin) return json({ error: 'Not allowed' }, 403) // blocks other websites from posting here
+    }
     if (url.pathname === '/api/order' && req.method === 'POST') {
       try { await saveOrder(env, await req.json(), req); return json({ ok: true }) } catch (e) { return json({ error: String(e && e.message ? e.message : e) }, 400) }
     }
@@ -273,8 +307,11 @@ export default {
       try {
         const { id, phone } = await req.json()
         await ensure(env)
+        const tip = await hashIp(req.headers.get('cf-connecting-ip') || 'unknown')
+        if (await tooMany(env, tip, 'track', 10, 15 * 60e3)) return json({ error: 'Bohat zyada koshishen. Thori der baad dobara try karein.' }, 429)
         const r = await env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(str(id, 40).trim()).first()
         if (!r || digits(r.phone) !== digits(phone) || digits(phone).length < 10) {
+          await noteHit(env, tip, 'track')
           await new Promise((res) => setTimeout(res, 600))
           return json({ error: 'Order nahi mila. Order ID aur phone number dobara check karein.' }, 404)
         }
@@ -312,6 +349,7 @@ export default {
       try {
         const ua = req.headers.get('user-agent') || ''
         if (/bot|crawl|spider|preview|facebookexternalhit|whatsapp|curl|python|headless/i.test(ua)) return json({ ok: true })
+        if (hitLimited(req.headers.get('cf-connecting-ip') || 'unknown')) return json({ ok: true })
         const b = await req.json()
         const path = str(b.path, 120)
         if (!path.startsWith('/') || path.startsWith('/admin') || path.startsWith('/api')) return json({ ok: true })
@@ -373,7 +411,11 @@ export default {
       } catch (e) { return json({ error: 'Kuch masla aa gaya, dobara try karein.' }, 400) }
     }
     if (!env.ADMIN_PASSWORD || !env.GITHUB_TOKEN) return json({ error: 'Server is not set up yet (missing secrets).' }, 500)
-    if (!same(req.headers.get('x-admin-key') || '', env.ADMIN_PASSWORD)) {
+    const aip = await hashIp(req.headers.get('cf-connecting-ip') || 'unknown')
+    await ensure(env)
+    if (await tooMany(env, aip, 'admin', 8, 15 * 60e3)) return json({ error: 'Bohat zyada ghalat koshishen. 15 minute baad dobara try karein.' }, 429)
+    if (!(await same(req.headers.get('x-admin-key') || '', env.ADMIN_PASSWORD))) {
+      await noteHit(env, aip, 'admin')
       await new Promise((r) => setTimeout(r, 800))
       return json({ error: 'Wrong password' }, 401)
     }
