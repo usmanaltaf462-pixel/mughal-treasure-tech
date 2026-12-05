@@ -1,4 +1,5 @@
 import PRODUCTS from '../src/data/products.json'
+import CATEGORIES from '../src/data/categories.json'
 // Admin API for Mughal Treasure Tech. Runs only for /api/* requests.
 // Needs two secrets in Cloudflare: ADMIN_PASSWORD and GITHUB_TOKEN (Contents: read & write on this repo).
 const REPO = 'usmanaltaf462-pixel/mughal-treasure-tech'
@@ -270,6 +271,21 @@ async function describe(env, dataUrl, hint) {
 
 const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 // Product links get their own title, description and picture, so WhatsApp / Facebook show a product card that opens the product when tapped.
+// ---------- SEO: sitemap.xml and robots.txt (always up to date with products and categories) ----------
+function sitemapXml(origin) {
+  const pages = ['/', '/shop', '/faq', '/about', '/contact', '/shipping-returns', '/privacy']
+  const u = (loc, extra = '', prio = '0.6') => `<url><loc>${esc(origin + loc)}</loc>${extra}<priority>${prio}</priority></url>`
+  const out = pages.map((x) => u(x, '', x === '/' ? '1.0' : '0.7'))
+  for (const c of CATEGORIES) out.push(u('/shop?category=' + encodeURIComponent(c.slug), '', '0.8'))
+  for (const p of PRODUCTS.filter((x) => !x.hidden)) {
+    const imgs = (p.images || []).slice(0, 3).map((i) => `<image:image><image:loc>${esc(origin + i)}</image:loc></image:image>`).join('')
+    const last = /^\d{4}-\d{2}-\d{2}/.test(p.createdAt || '') ? `<lastmod>${p.createdAt.slice(0, 10)}</lastmod>` : ''
+    out.push(u('/product/' + encodeURIComponent(p.slug), last + imgs, '0.9'))
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${out.join('\n')}\n</urlset>\n`
+}
+const robotsTxt = (origin) => `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order/\nDisallow: /track\n\nSitemap: ${origin}/sitemap.xml\n`
+
 async function productPage(req, env, url) {
   const slug = decodeURIComponent(url.pathname.split('/')[2] || '')
   const p = PRODUCTS.find((x) => x.slug === slug && !x.hidden)
@@ -278,10 +294,43 @@ async function productPage(req, env, url) {
   if (!shell.ok) return env.ASSETS.fetch(req)
   const flashOn = p.flashPrice && p.flashEnds && Date.parse(p.flashEnds) > Date.now() && p.flashPrice < p.price
   const price = Number(flashOn ? p.flashPrice : p.salePrice && p.salePrice < p.price ? p.salePrice : p.price).toLocaleString('en-PK')
-  const title = `${p.name} — Rs ${price} | Mughal Treasure Tech`
+  const title = `${p.name} Price in Pakistan — Rs ${price} | Mughal Treasure Tech`
   const desc = `${p.shortDescription || p.name} Cash on Delivery all over Pakistan.`
   const image = url.origin + (p.og || '/img/og-image.jpg')
-  const tags = `<meta name="description" content="${esc(desc)}"><meta property="og:type" content="product"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${esc(image)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:url" content="${esc(url.origin + '/product/' + p.slug)}"><meta property="og:site_name" content="Mughal Treasure Tech"><meta name="twitter:card" content="summary_large_image">`
+  let rating = null
+  try {
+    await ensure(env)
+    const r = await env.DB.prepare("SELECT COUNT(*) AS n, AVG(rating) AS a FROM reviews WHERE product_id = ? AND status = 'approved'").bind(p.id).first()
+    if (r && r.n > 0) rating = { count: r.n, avg: Math.round(r.a * 10) / 10 }
+  } catch (e) { /* structured data without rating */ }
+  const rawPrice = flashOn ? p.flashPrice : p.salePrice && p.salePrice < p.price ? p.salePrice : p.price
+  const pageUrl = `${url.origin}/product/${p.slug}`
+  const ld = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Product', name: p.name, description: p.description || p.shortDescription || p.name, sku: p.id,
+        image: (p.images || []).map((x) => url.origin + x), url: pageUrl,
+        ...(rating ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: rating.avg, reviewCount: rating.count } } : {}),
+        offers: {
+          '@type': 'Offer', url: pageUrl, priceCurrency: 'PKR', price: String(rawPrice), itemCondition: 'https://schema.org/NewCondition',
+          availability: p.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+          priceValidUntil: flashOn ? String(p.flashEnds).slice(0, 10) : new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10),
+          seller: { '@type': 'Organization', name: 'Mughal Treasure Tech' },
+        },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: url.origin + '/' },
+          { '@type': 'ListItem', position: 2, name: 'Shop', item: url.origin + '/shop' },
+          { '@type': 'ListItem', position: 3, name: p.name, item: pageUrl },
+        ],
+      },
+    ],
+  }
+  const ldTag = `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script><link rel="canonical" href="${esc(pageUrl)}">`
+  const tags = `<meta name="description" content="${esc(desc)}"><meta property="og:type" content="product"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${esc(image)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:url" content="${esc(url.origin + '/product/' + p.slug)}"><meta property="og:site_name" content="Mughal Treasure Tech"><meta name="twitter:card" content="summary_large_image">${ldTag}`
   return new HTMLRewriter()
     .on('title', { element(e) { e.setInnerContent(title) } })
     .on('meta[name="description"], meta[property^="og:"], meta[name^="twitter:"]', { element(e) { e.remove() } })
@@ -295,6 +344,8 @@ export default {
     if (url.pathname.startsWith('/product/') && req.method === 'GET') {
       try { return await productPage(req, env, url) } catch (e) { return env.ASSETS.fetch(req) }
     }
+    if (url.pathname === '/sitemap.xml' && req.method === 'GET') return new Response(sitemapXml(url.origin), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
+    if (url.pathname === '/robots.txt' && req.method === 'GET') return new Response(robotsTxt(url.origin), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
     if (req.method !== 'GET') {
       const origin = req.headers.get('origin')

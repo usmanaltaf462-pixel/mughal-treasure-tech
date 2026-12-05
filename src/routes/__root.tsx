@@ -4,9 +4,9 @@ import { CartProvider } from '@/lib/cart'
 
 import '../styles.css'
 
-const siteName = 'Mughal Treasure Tech — Electronics & Kids Items in Pakistan'
+const siteName = 'Mughal Treasure Tech | Earbuds, Smart Watches & Kids Toys in Pakistan'
 const siteDescription =
-  'Shop earbuds, neckbands, chargers, smart watches and kids items. Cash on Delivery all over Pakistan.'
+  'Buy wireless earbuds, smart watches, chargers, power banks and kids toys online in Pakistan. Cash on Delivery all over Pakistan, 7-day returns. Order easily on WhatsApp.'
 
 export const Route = createRootRoute({
   head: () => ({
@@ -24,7 +24,20 @@ export const Route = createRootRoute({
       { property: 'og:image:height', content: '630' },
       { property: 'og:site_name', content: 'Mughal Treasure Tech' },
       { property: 'og:url', content: SITE.url },
+      { property: 'og:locale', content: 'en_PK' },
       { name: 'twitter:card', content: 'summary_large_image' },
+    ],
+    scripts: [
+      {
+        type: 'application/ld+json',
+        children: JSON.stringify({
+          '@context': 'https://schema.org',
+          '@graph': [
+            { '@type': 'Organization', name: 'Mughal Treasure Tech', url: SITE.url, logo: `${SITE.url}/logo.webp`, contactPoint: { '@type': 'ContactPoint', telephone: '+' + SITE.whatsapp, contactType: 'customer service', areaServed: 'PK', availableLanguage: ['English', 'Urdu'] }, address: { '@type': 'PostalAddress', addressLocality: 'Lahore', addressCountry: 'PK' } },
+            { '@type': 'WebSite', name: 'Mughal Treasure Tech', url: SITE.url, potentialAction: { '@type': 'SearchAction', target: `${SITE.url}/shop?q={search_term_string}`, 'query-input': 'required name=search_term_string' } },
+          ],
+        }),
+      },
     ],
     links: [
       { rel: 'icon', type: 'image/png', href: '/favicon.png' },

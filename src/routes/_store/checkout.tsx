@@ -9,7 +9,7 @@ import { placeOrder } from '@/lib/orders-local'
 import { OrderSummary } from '@/components/OrderSummary'
 
 export const Route = createFileRoute('/_store/checkout')({
-  head: () => ({ meta: [{ title: 'Checkout — Mughal Treasure Tech' }] }),
+  head: () => ({ meta: [{ title: 'Checkout | Mughal Treasure Tech' }, { name: 'robots', content: 'noindex, nofollow' }] }),
   component: Checkout,
 })
 

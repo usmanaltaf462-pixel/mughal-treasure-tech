@@ -4,7 +4,7 @@ import { PageShell } from '@/components/PageShell'
 
 export const Route = createFileRoute('/_store/track')({
   validateSearch: (s: Record<string, unknown>): { id?: string } => ({ id: typeof s.id === 'string' ? s.id : undefined }),
-  head: () => ({ meta: [{ title: 'Track Order — Mughal Treasure Tech' }] }),
+  head: () => ({ meta: [{ title: 'Track Order | Mughal Treasure Tech' }, { name: 'robots', content: 'noindex, nofollow' }] }),
   component: Track,
 })
 

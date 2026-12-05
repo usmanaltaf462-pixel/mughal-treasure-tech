@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { PageShell } from '@/components/PageShell'
 
-export const Route = createFileRoute('/_store/about')({ component: About })
+export const Route = createFileRoute('/_store/about')({
+  head: () => ({ meta: [{ title: 'About Us | Mughal Treasure Tech' }, { name: 'description', content: 'Mughal Treasure Tech brings useful electronics and fun kids items to your doorstep across Pakistan.' }] }), component: About })
 
 function About() {
   return (

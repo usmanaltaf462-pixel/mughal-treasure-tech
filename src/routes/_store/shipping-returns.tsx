@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { PageShell } from '@/components/PageShell'
 
-export const Route = createFileRoute('/_store/shipping-returns')({ component: Page })
+export const Route = createFileRoute('/_store/shipping-returns')({
+  head: () => ({ meta: [{ title: 'Shipping & Returns | Mughal Treasure Tech' }, { name: 'description', content: 'Delivery in 2-5 working days all over Pakistan and 7-day easy returns.' }] }), component: Page })
 
 function Page() {
   return (

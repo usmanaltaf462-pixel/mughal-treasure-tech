@@ -4,7 +4,7 @@ import { DELIVERY_FEE, FREE_DELIVERY_THRESHOLD } from '@/data/catalog'
 import { SITE } from '@/lib/site'
 
 export const Route = createFileRoute('/_store/faq')({
-  head: () => ({ meta: [{ title: 'How to Order & FAQ — Mughal Treasure Tech' }] }),
+  head: () => ({ meta: [{ title: 'How to Order & FAQ | Mughal Treasure Tech' }, { name: 'description', content: 'How to order, delivery time, charges, returns and Cash on Delivery at Mughal Treasure Tech.' }] }),
   component: Faq,
 })
 

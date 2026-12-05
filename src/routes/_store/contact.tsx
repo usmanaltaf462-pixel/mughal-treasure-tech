@@ -3,7 +3,8 @@ import { Clock, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { PageShell } from '@/components/PageShell'
 import { SITE, waLink } from '@/lib/site'
 
-export const Route = createFileRoute('/_store/contact')({ component: Contact })
+export const Route = createFileRoute('/_store/contact')({
+  head: () => ({ meta: [{ title: 'Contact Us | Mughal Treasure Tech' }, { name: 'description', content: 'Contact Mughal Treasure Tech on WhatsApp or email for orders, delivery and support.' }] }), component: Contact })
 
 function Contact() {
   const rows = [
