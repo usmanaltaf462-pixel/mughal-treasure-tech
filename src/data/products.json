@@ -1,5 +1,33 @@
 [
   {
+    "id": "p-1796609318562",
+    "slug": "wireless-earbuds-tws-premium-quality-suci",
+    "name": "Wireless Earbuds Tws premium Quality ",
+    "nameUr": "Wireless Earbuds Tws premium Quality ",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/wireless-earbuds-tws-premium-quality-suci-1.webp",
+      "/img/wireless-earbuds-tws-premium-quality-suci-2.webp"
+    ],
+    "shortDescription": "Stay connected with your music and calls",
+    "description": "These wireless earbuds are designed for comfort and convenience. They have a sleek design and are easy to use. With their long battery life, you can enjoy your music and calls all day long.",
+    "highlights": [
+      "Comfortable fit",
+      "Long battery life",
+      "Easy to use",
+      "Good sound quality"
+    ],
+    "price": 2300,
+    "salePrice": 1850,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-07",
+    "og": "/img/og-wireless-earbuds-tws-premium-quality-suci.jpg"
+  },
+  {
     "id": "p-1796314873225",
     "slug": "gionee-earphones-huvd",
     "name": "Gionee Earphones",
