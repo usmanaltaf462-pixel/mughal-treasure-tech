@@ -236,7 +236,7 @@ async function commit(env, products, images, categories, videos) {
 }
 
 const TEXT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
-const TEXT_FALLBACK = '@cf/meta/llama-3.1-8b-instruct'
+const TEXT_FALLBACK = '@cf/google/gemma-4-26b-a4b-it'
 const PROMPT = `You write product listings for a Pakistani online store that sells electronics accessories, gadgets and kids items.
 Reply with ONLY a JSON object, no other text:
 {"name": "short product name, max 6 words", "nameUr": "the name in Urdu script", "shortDescription": "one catchy sentence, max 20 words", "description": "120 to 180 words in 3 short paragraphs separated by a blank line", "highlights": ["5 or 6 short bullet points"]}
@@ -251,15 +251,32 @@ function userNote(name, hint, details) {
     details ? `Details the seller gave (use these facts): ${details}` : '',
   ].filter(Boolean).join('\n')
 }
+// Models often put real line breaks inside the JSON "description" string, which JSON.parse rejects. Escape them first.
+function fixJsonStrings(t) {
+  let out = ''; let inStr = false; let esc = false
+  for (const ch of t) {
+    if (inStr) {
+      if (esc) { out += ch; esc = false; continue }
+      if (ch === '\\') { out += ch; esc = true; continue }
+      if (ch === '"') { inStr = false; out += ch; continue }
+      if (ch === '\n') { out += '\\n'; continue }
+      if (ch === '\r') continue
+      if (ch === '\t') { out += ' '; continue }
+      out += ch
+    } else { if (ch === '"') inStr = true; out += ch }
+  }
+  return out
+}
 function parseListing(out) {
-  // Workers AI sometimes returns the reply as an already-parsed object instead of a string.
-  const raw = typeof out === 'string' ? out : out && out.response
+  // Workers AI returns {response}, or an OpenAI-style {choices:[{message:{content}}]}, and sometimes an already-parsed object.
+  let raw = typeof out === 'string' ? out : out && (out.response ?? (out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content))
   if (raw && typeof raw === 'object') return raw
   const text = String(raw || '')
   const a = text.indexOf('{')
   const b = text.lastIndexOf('}')
   if (a < 0 || b < a) throw new Error('AI did not return a listing')
-  return JSON.parse(text.slice(a, b + 1))
+  const chunk = text.slice(a, b + 1)
+  try { return JSON.parse(chunk) } catch (e) { return JSON.parse(fixJsonStrings(chunk)) }
 }
 const isUrdu = (t) => /[\u0600-\u06FF]/.test(String(t || '')) && !/[\u0900-\u0DFF]/.test(String(t))
 
@@ -268,7 +285,7 @@ async function runModel(env, dataUrl, hint, name, details) {
     { type: 'text', text: PROMPT + '\n' + userNote(name, hint, details) },
     { type: 'image_url', image_url: { url: dataUrl } },
   ] }]
-  return env.AI.run(MODEL, { messages, max_tokens: 1000 })
+  return env.AI.run(MODEL, { messages, max_tokens: 1400 })
 }
 async function fromPhoto(env, dataUrl, hint, name, details) {
   try {
@@ -282,9 +299,13 @@ async function fromPhoto(env, dataUrl, hint, name, details) {
 async function fromName(env, name, hint, details) {
   const messages = [{ role: 'system', content: PROMPT }, { role: 'user', content: userNote(name, hint, details) }]
   try {
-    return parseListing(await env.AI.run(TEXT_MODEL, { messages, max_tokens: 1000 }))
-  } catch (e) {
-    return parseListing(await env.AI.run(TEXT_FALLBACK, { messages, max_tokens: 1000 }))
+    return parseListing(await env.AI.run(TEXT_MODEL, { messages, max_tokens: 1400 }))
+  } catch (e1) {
+    try {
+      return parseListing(await env.AI.run(TEXT_FALLBACK, { messages, max_tokens: 1400 }))
+    } catch (e2) {
+      throw new Error(`AI abhi jawab nahi de saka. (${String(e1.message).slice(0, 120)} | ${String(e2.message).slice(0, 120)})`)
+    }
   }
 }
 async function urduName(env, name) {
