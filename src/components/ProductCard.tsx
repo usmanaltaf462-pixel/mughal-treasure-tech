@@ -34,6 +34,9 @@ export function ProductCard({ product, sold, rank }: { product: Product; sold?: 
         <Link to="/product/$slug" params={{ slug: product.slug }} className="line-clamp-2 min-h-[2.4em] text-[13px] leading-[1.2] text-ink hover:text-brand-600">
           {product.name}
         </Link>
+        {product.nameUr && product.nameUr.trim() !== product.name.trim() && (
+          <p className="urdu line-clamp-1 text-[13px] text-ink/60">{product.nameUr}</p>
+        )}
         <div className="flex items-end justify-between gap-1 pt-0.5">
           <div className="min-w-0">
             <div className="text-[17px] font-bold leading-tight text-brand-600">{formatPKR(price)}</div>

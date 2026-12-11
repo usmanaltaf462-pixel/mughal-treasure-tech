@@ -124,6 +124,64 @@ async function shrink(file: File): Promise<string> {
   return c.toDataURL('image/webp', 0.82)
 }
 
+// ---------- Product video (YouTube link or a small uploaded clip) ----------
+type VFile = { b64: string; ext: 'mp4' | 'webm'; name: string; mb: string } | null
+const MAX_VIDEO = 6 * 1024 * 1024
+function ytId(u: string) {
+  const m = u.trim().match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/)
+  return m ? m[1] : ''
+}
+function readVideo(f: File): Promise<VFile> {
+  const ext = f.type === 'video/webm' || /\.webm$/i.test(f.name) ? 'webm' : f.type === 'video/mp4' || /\.mp4$/i.test(f.name) ? 'mp4' : ''
+  if (!ext) return Promise.reject(new Error('Sirf MP4 ya WebM video chalti hai. (iPhone .mov ho to YouTube link istemal karein.)'))
+  if (f.size > MAX_VIDEO) return Promise.reject(new Error(`Video ${(f.size / 1048576).toFixed(1)} MB hai. 6 MB se chhoti rakhein (15-20 second) ya YouTube link lagayen.`))
+  return new Promise((res, rej) => {
+    const r = new FileReader()
+    r.onload = () => res({ b64: String(r.result).split(',')[1], ext, name: f.name, mb: (f.size / 1048576).toFixed(1) })
+    r.onerror = () => rej(new Error('Video parhi nahi ja saki'))
+    r.readAsDataURL(f)
+  })
+}
+/** Returns the value to store in product.video and adds an uploaded clip to `videos`. */
+function resolveVideo(url: string, file: VFile, slug: string, videos: Record<string, string>): string | null {
+  if (file) { videos[`public/vid/${slug}.${file.ext}`] = file.b64; return `/vid/${slug}.${file.ext}` }
+  if (url.trim()) {
+    const id = ytId(url)
+    if (!id) throw new Error('YouTube link sahi nahi lagta. Poora link paste karein (youtube.com ya youtu.be).')
+    return `https://www.youtube.com/watch?v=${id}`
+  }
+  return null
+}
+function VideoField({ url, setUrl, file, setFile, saved, onRemoveSaved, onError, inp }: {
+  url: string; setUrl: (v: string) => void; file: VFile; setFile: (v: VFile) => void
+  saved?: string | null; onRemoveSaved?: () => void; onError: (m: string) => void; inp: string
+}) {
+  return (
+    <div className="space-y-2 rounded-xl border border-black/10 p-3">
+      <div className="text-sm font-semibold">🎬 Product video (optional)</div>
+      {saved && (
+        <div className="flex items-center justify-between gap-2 rounded-lg bg-black/5 px-3 py-2 text-xs">
+          <span className="min-w-0 truncate">Maujooda video: {saved}</span>
+          {onRemoveSaved && <button type="button" className="shrink-0 font-semibold text-red-600" onClick={onRemoveSaved}>Hatayen</button>}
+        </div>
+      )}
+      <input className={inp} inputMode="url" placeholder="YouTube link (youtube.com / youtu.be / shorts)" value={url} onChange={(e) => setUrl(e.target.value)} disabled={!!file} />
+      <div className="text-center text-xs text-black/40">ya</div>
+      <input type="file" accept="video/mp4,video/webm" onChange={(e) => {
+        const f = e.target.files?.[0]; if (!f) return
+        readVideo(f).then((v) => { setFile(v); setUrl('') }).catch((er: Error) => { e.target.value = ''; onError('❌ ' + er.message) })
+      }} />
+      {file && (
+        <div className="flex items-center justify-between gap-2 rounded-lg bg-green-50 px-3 py-2 text-xs">
+          <span className="min-w-0 truncate">✅ {file.name} ({file.mb} MB)</span>
+          <button type="button" className="shrink-0 font-semibold text-red-600" onClick={() => setFile(null)}>Hatayen</button>
+        </div>
+      )}
+      <p className="text-xs text-black/50">Chhoti video 6 MB tak (MP4/WebM, 15-20 second). Lambi video ke liye YouTube link behtar hai.</p>
+    </div>
+  )
+}
+
 function Admin() {
   const [key, setKey] = useState('')
   const [products, setProducts] = useState<P[] | null>(null)
@@ -158,6 +216,17 @@ function Admin() {
   const [shareImg, setShareImg] = useState('')
   const [shareBlob, setShareBlob] = useState<Blob | null>(null)
   const [caption, setCaption] = useState('')
+  const [details, setDetails] = useState('')
+  const [vidUrl, setVidUrl] = useState('')
+  const [vidFile, setVidFile] = useState<VFile>(null)
+  const [editing, setEditing] = useState<P | null>(null)
+  const [ef, setEf] = useState<P>({})
+  const [eKeep, setEKeep] = useState<string[]>([])
+  const [eNew, setENew] = useState<string[]>([])
+  const [eDetails, setEDetails] = useState('')
+  const [eVidUrl, setEVidUrl] = useState('')
+  const [eVidFile, setEVidFile] = useState<VFile>(null)
+  const [eVidSaved, setEVidSaved] = useState<string | null>(null)
 
   useEffect(() => { try { setKey(localStorage.getItem('adminKey') || '') } catch { /* ignore */ } }, [])
 
@@ -275,16 +344,20 @@ function Admin() {
     if (!files) return
     setImgs(await Promise.all(Array.from(files).slice(0, 4).map(shrink)))
   }
-  const generate = () => run('AI photo dekh raha hai (10-20 second)…', async () => {
-    const d = await api('/api/describe', { image: imgs[0], hint: (cats.find((c) => c.id === cat)?.name || 'product').toLowerCase() })
-    setF({ name: d.name, nameUr: d.nameUr, shortDescription: d.shortDescription, description: d.description, highlights: d.highlights.join('\n') })
+  const generate = () => run('AI likh raha hai (10-30 second)…', async () => {
+    const nm = f.name.trim()
+    if (!nm && !imgs.length) throw new Error('Pehle product ka naam likhein ya photo select karein')
+    const d = await api('/api/describe', { name: nm, details, image: nm ? undefined : imgs[0], hint: (cats.find((c) => c.id === cat)?.name || 'product').toLowerCase() })
+    setF({ name: d.name || f.name, nameUr: d.nameUr || f.nameUr, shortDescription: d.shortDescription, description: d.description, highlights: d.highlights.join('\n') })
     setMsg('✅ Tayyar. Ab check karke edit kar lein.')
   })
-  const commit = (list: P[], images: Record<string, string> = {}, done: string, newCats?: P[]) =>
-    run('Publish ho raha hai…', async () => {
-      await api('/api/commit', { products: list, images, ...(newCats ? { categories: newCats } : {}) })
-      setProducts(list); if (newCats) setCats(newCats); setMsg('✅ ' + done)
-    })
+  const commit = (list: P[], images: Record<string, string> = {}, done: string, newCats?: P[], videos: Record<string, string> = {}) => {
+    let ok = false
+    return run('Publish ho raha hai…', async () => {
+      await api('/api/commit', { products: list, images, ...(Object.keys(videos).length ? { videos } : {}), ...(newCats ? { categories: newCats } : {}) })
+      setProducts(list); if (newCats) setCats(newCats); setMsg('✅ ' + done); ok = true
+    }).then(() => ok)
+  }
   const setCategory = (p: P, id: string) => commit((products || []).map((x) => (x.id === p.id ? { ...x, categoryId: id } : x)), {}, 'Category badal gayi (1-2 minute mein site par).')
   const addCategory = () => run('Category ban rahi hai…', async () => {
     const name = cName.trim()
@@ -316,7 +389,10 @@ function Admin() {
     if (!imgs.length || !f.name || !price) return setMsg('Photo, naam aur qeemat zaroori hain.')
     const slug = f.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) + '-' + Date.now().toString(36).slice(-4)
     const images: Record<string, string> = {}
+    const videos: Record<string, string> = {}
     imgs.forEach((d, i) => { images[`public/img/${slug}-${i + 1}.webp`] = d.split(',')[1] })
+    let video: string | null = null
+    try { video = resolveVideo(vidUrl, vidFile, slug, videos) } catch (e: any) { return setMsg('❌ ' + e.message) }
     const p: P = {
       id: 'p-' + Date.now(), slug, name: f.name, nameUr: f.nameUr || f.name, categoryId: cat,
       images: imgs.map((_, i) => `/img/${slug}-${i + 1}.webp`),
@@ -324,10 +400,11 @@ function Admin() {
       highlights: f.highlights.split('\n').map((s) => s.trim()).filter(Boolean),
       price: Number(price), salePrice: sale ? Number(sale) : null, stock: Number(stock) || 0,
       rating: 0, reviews: 0, featured: feat, isNew: true, createdAt: new Date().toISOString().slice(0, 10),
+      ...(video ? { video } : {}),
     }
     try { const ob = await makeOgCard(p, imgs[0]); images[`public/img/og-${slug}.jpg`] = await blobToB64(ob); p.og = `/img/og-${slug}.jpg` } catch { /* link preview picture is optional */ }
-    commit([p, ...(products || [])], images, 'Publish ho gaya! 1-2 minute mein site par nazar aayega.').then(() => {
-      setImgs([]); setF(empty); setPrice(''); setSale(''); setFeat(true)
+    commit([p, ...(products || [])], images, 'Publish ho gaya! 1-2 minute mein site par nazar aayega.', undefined, videos).then((ok) => {
+      if (ok) { setImgs([]); setF(empty); setPrice(''); setSale(''); setFeat(true); setDetails(''); setVidUrl(''); setVidFile(null) }
     })
   }
   const del = (p: P) => confirm(`"${p.name}" delete karein?`) && commit((products || []).filter((x) => x.id !== p.id), {}, 'Delete ho gaya (1-2 minute mein site se hat jayega).')
@@ -378,16 +455,49 @@ function Admin() {
   const toggleFeatured = (p: P) => commit((products || []).map((x) => (x.id === p.id ? { ...x, featured: !x.featured } : x)), {}, p.featured ? 'Featured se hata diya (1-2 minute mein).' : 'Featured mein add ho gaya (1-2 minute mein).')
   const toggleHide = (p: P) => commit((products || []).map((x) => (x.id === p.id ? { ...x, hidden: !x.hidden } : x)), {}, p.hidden ? 'Product dobara dikhne laga (1-2 minute mein).' : 'Product hide ho gaya (1-2 minute mein store se hat jayega).')
   const edit = (p: P) => {
-    const np = prompt(`${p.name}\nNayi qeemat:`, String(p.price)); if (np === null) return
-    const ns = prompt('Sale price (khali = koi nahi):', p.salePrice ? String(p.salePrice) : ''); if (ns === null) return
-    const nk = prompt('Stock:', String(p.stock)); if (nk === null) return
+    setEditing(p)
+    setEf({ name: p.name || '', nameUr: p.nameUr || '', categoryId: p.categoryId, price: String(p.price ?? ''), sale: p.salePrice ? String(p.salePrice) : '', stock: String(p.stock ?? 0), shortDescription: p.shortDescription || '', description: p.description || '', highlights: (p.highlights || []).join('\n') })
+    setEKeep([...(p.images || [])]); setENew([]); setEDetails(''); setEVidUrl(''); setEVidFile(null); setEVidSaved(p.video || null)
+  }
+  const pickMore = async (files: FileList | null) => {
+    if (!files) return
+    const room = 6 - eKeep.length - eNew.length
+    if (room <= 0) return setMsg('❌ Ek product mein zyada se zyada 6 photos.')
+    const more = await Promise.all(Array.from(files).slice(0, room).map(shrink))
+    setENew((x) => [...x, ...more])
+  }
+  const aiEdit = () => run('AI likh raha hai (10-30 second)…', async () => {
+    if (!String(ef.name || '').trim()) throw new Error('Pehle product ka naam likhein')
+    const d = await api('/api/describe', { name: ef.name, details: eDetails, hint: (cats.find((c) => c.id === ef.categoryId)?.name || 'product').toLowerCase() })
+    setEf({ ...ef, nameUr: d.nameUr || ef.nameUr, shortDescription: d.shortDescription, description: d.description, highlights: d.highlights.join('\n') })
+    setMsg('✅ Naya description tayyar. Check karke "Save" dabayen.')
+  })
+  const saveEdit = async () => {
+    const p = editing; if (!p) return
+    const name = String(ef.name || '').trim()
+    if (!name) return setMsg('❌ Naam zaroori hai.')
+    const np = Number(ef.price); const ns = ef.sale ? Number(ef.sale) : null; const nk = Number(ef.stock)
+    if (!(np > 0)) return setMsg('❌ Qeemat sahi likhein.')
+    if (ns !== null && !(ns > 0 && ns < np)) return setMsg('❌ Sale price asli qeemat se kam hona chahiye.')
+    if (!(nk >= 0)) return setMsg('❌ Stock sahi likhein.')
+    if (!eKeep.length && !eNew.length) return setMsg('❌ Kam az kam ek photo rakhein.')
+    const images: Record<string, string> = {}; const videos: Record<string, string> = {}
+    const stamp = Date.now().toString(36).slice(-5)
+    const newPaths = eNew.map((d, i) => { const path = `/img/${p.slug}-${stamp}${i + 1}.webp`; images['public' + path] = d.split(',')[1]; return path })
+    let video: string | null = eVidSaved
+    try { const v = resolveVideo(eVidUrl, eVidFile, p.slug, videos); if (v) video = v } catch (e: any) { return setMsg('❌ ' + e.message) }
     const eff = (q: P) => (q.salePrice && Number(q.salePrice) < Number(q.price) ? Number(q.salePrice) : Number(q.price))
-    commit((products || []).map((x) => {
-      if (x.id !== p.id) return x
-      const next = { ...x, price: Number(np), salePrice: ns ? Number(ns) : null, stock: Number(nk) }
-      const drop = eff(next) === eff(x) ? (x.drop ?? null) : eff(next) < eff(x) ? { from: eff(x), at: new Date().toISOString() } : null
-      return { ...next, drop }
-    }), {}, 'Update ho gaya (1-2 minute mein site par). Qeemat kam ki ho to "Price Drop" mein bhi nazar aayega.')
+    const next: P = {
+      ...p, name, nameUr: String(ef.nameUr || '').trim() || name, categoryId: ef.categoryId, price: np, salePrice: ns, stock: nk,
+      shortDescription: String(ef.shortDescription || '').trim(), description: String(ef.description || '').trim(),
+      highlights: String(ef.highlights || '').split('\n').map((x) => x.trim()).filter(Boolean),
+      images: [...eKeep, ...newPaths],
+    }
+    if (video) next.video = video; else delete next.video
+    next.drop = eff(next) === eff(p) ? (p.drop ?? null) : eff(next) < eff(p) ? { from: eff(p), at: new Date().toISOString() } : null
+    try { const ob = await makeOgCard(next, eNew[0] || next.images[0]); images[`public/img/og-${p.slug}.jpg`] = await blobToB64(ob); next.og = `/img/og-${p.slug}.jpg` } catch { /* link preview picture is optional */ }
+    const ok = await commit((products || []).map((x) => (x.id === p.id ? next : x)), images, 'Product update ho gaya (1-2 minute mein site par). Qeemat kam ki ho to "Price Drop" mein bhi nazar aayega.', undefined, videos)
+    if (ok) setEditing(null)
   }
 
   const inp = 'w-full rounded-xl border border-black/15 bg-white px-3 py-2.5 text-base'
@@ -625,12 +735,14 @@ function Admin() {
               <input className={inp} inputMode="numeric" placeholder="Sale (optional)" value={sale} onChange={(e) => setSale(e.target.value)} />
               <input className={inp} inputMode="numeric" placeholder="Stock" value={stock} onChange={(e) => setStock(e.target.value)} />
             </div>
-            <button className={btn} disabled={busy || !imgs.length} onClick={generate}>✨ AI se naam aur description banayen</button>
-            <input className={inp} placeholder="Naam" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+            <input className={inp} placeholder="Naam (pehle naam likhein, phir AI se likhwayen)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+            <textarea className={inp} rows={2} placeholder="Jo aap is product ke baare mein jante hain (optional): colour, size, battery, kya kya saath aata hai…" value={details} onChange={(e) => setDetails(e.target.value)} />
+            <button className={btn} disabled={busy || (!f.name.trim() && !imgs.length)} onClick={generate}>✨ AI se Urdu naam aur lamba description likhwayen</button>
             <input className={inp} placeholder="Urdu naam (khali chhor sakte hain)" value={f.nameUr} onChange={(e) => setF({ ...f, nameUr: e.target.value })} />
             <input className={inp} placeholder="Chhoti description" value={f.shortDescription} onChange={(e) => setF({ ...f, shortDescription: e.target.value })} />
             <textarea className={inp} rows={4} placeholder="Description" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
             <textarea className={inp} rows={4} placeholder="Features (har line mein ek)" value={f.highlights} onChange={(e) => setF({ ...f, highlights: e.target.value })} />
+            <VideoField url={vidUrl} setUrl={setVidUrl} file={vidFile} setFile={setVidFile} onError={setMsg} inp={inp} />
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={feat} onChange={(e) => setFeat(e.target.checked)} /> Home page par Featured mein dikhayen</label>
             <button className={btn} disabled={busy} onClick={publish}>Publish</button>
           </section>
@@ -654,6 +766,55 @@ function Admin() {
           </section>
           </>)}
         </>
+      )}
+      {editing && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-3 sm:items-center">
+          <div className="max-h-[94vh] w-full max-w-md space-y-3 overflow-auto rounded-3xl bg-white p-4">
+            <div className="flex items-center justify-between">
+              <h3 className="truncate font-bold">Edit: {editing.name}</h3>
+              <button className="text-3xl leading-none text-black/50" onClick={() => setEditing(null)} aria-label="Band karein">×</button>
+            </div>
+            <input className={inp} placeholder="Naam" value={ef.name} onChange={(e) => setEf({ ...ef, name: e.target.value })} />
+            <input className={inp} placeholder="Urdu naam" dir="rtl" value={ef.nameUr} onChange={(e) => setEf({ ...ef, nameUr: e.target.value })} />
+            <select className={inp} value={ef.categoryId} onChange={(e) => setEf({ ...ef, categoryId: e.target.value })}>
+              {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <div className="grid grid-cols-3 gap-2">
+              <input className={inp} inputMode="numeric" placeholder="Qeemat" value={ef.price} onChange={(e) => setEf({ ...ef, price: e.target.value })} />
+              <input className={inp} inputMode="numeric" placeholder="Sale" value={ef.sale} onChange={(e) => setEf({ ...ef, sale: e.target.value })} />
+              <input className={inp} inputMode="numeric" placeholder="Stock" value={ef.stock} onChange={(e) => setEf({ ...ef, stock: e.target.value })} />
+            </div>
+            <textarea className={inp} rows={2} placeholder="AI ke liye details (optional): colour, size, battery…" value={eDetails} onChange={(e) => setEDetails(e.target.value)} />
+            <button className={btn + ' w-full'} disabled={busy} onClick={aiEdit}>✨ AI se Urdu naam aur description dobara likhwayen</button>
+            <input className={inp} placeholder="Chhoti description" value={ef.shortDescription} onChange={(e) => setEf({ ...ef, shortDescription: e.target.value })} />
+            <textarea className={inp} rows={9} placeholder="Description" value={ef.description} onChange={(e) => setEf({ ...ef, description: e.target.value })} />
+            <textarea className={inp} rows={5} placeholder="Features (har line mein ek)" value={ef.highlights} onChange={(e) => setEf({ ...ef, highlights: e.target.value })} />
+            <div className="space-y-2 rounded-xl border border-black/10 p-3">
+              <div className="text-sm font-semibold">Photos</div>
+              <div className="flex flex-wrap gap-2">
+                {eKeep.map((src) => (
+                  <div key={src} className="relative">
+                    <img src={src} alt="" className="h-16 w-16 rounded-lg object-cover" />
+                    <button type="button" aria-label="Photo hatayen" className="absolute -right-1.5 -top-1.5 grid h-6 w-6 place-items-center rounded-full bg-red-600 text-sm leading-none text-white" onClick={() => setEKeep(eKeep.filter((x) => x !== src))}>×</button>
+                  </div>
+                ))}
+                {eNew.map((src, i) => (
+                  <div key={i} className="relative">
+                    <img src={src} alt="" className="h-16 w-16 rounded-lg object-cover ring-2 ring-green-500" />
+                    <button type="button" aria-label="Photo hatayen" className="absolute -right-1.5 -top-1.5 grid h-6 w-6 place-items-center rounded-full bg-red-600 text-sm leading-none text-white" onClick={() => setENew(eNew.filter((_, j) => j !== i))}>×</button>
+                  </div>
+                ))}
+              </div>
+              <input type="file" accept="image/*" multiple onChange={(e) => { pickMore(e.target.files); e.target.value = '' }} />
+              <p className="text-xs text-black/50">Pehli photo product ki main photo hoti hai. Zyada se zyada 6 photos.</p>
+            </div>
+            <VideoField url={eVidUrl} setUrl={setEVidUrl} file={eVidFile} setFile={setEVidFile} saved={eVidSaved} onRemoveSaved={() => setEVidSaved(null)} onError={setMsg} inp={inp} />
+            <div className="grid grid-cols-2 gap-2">
+              <button className="rounded-full bg-black/5 px-4 py-3 font-semibold" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
+              <button className={btn} disabled={busy} onClick={saveEdit}>Save</button>
+            </div>
+          </div>
+        </div>
       )}
       {shareFor && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={() => setShareFor(null)}>
@@ -683,7 +844,7 @@ function Admin() {
           </div>
         </div>
       )}
-      {msg && <p className="fixed inset-x-4 bottom-4 rounded-xl bg-ink p-3 text-center text-sm text-white">{msg}</p>}
+      {msg && <p className="fixed inset-x-4 bottom-4 z-50 rounded-xl bg-ink p-3 text-center text-sm text-white">{msg}</p>}
     </div>
   )
 }

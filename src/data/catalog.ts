@@ -41,6 +41,8 @@ export interface Product {
   featured?: boolean
   isNew?: boolean
   hidden?: boolean
+  /** YouTube watch link or an uploaded /vid/xxx.mp4 file. */
+  video?: string | null
   createdAt: string
 }
 

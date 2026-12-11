@@ -181,6 +181,8 @@ async function askAI(env, messages) {
 }
 
 const IMG_PATH = /^public\/img\/[a-z0-9-]{1,80}\.(webp|jpg)$/
+const VID_PATH = /^public\/vid\/[a-z0-9-]{1,80}\.(mp4|webm)$/
+const VID_URL = /^(\/vid\/[a-z0-9-]{1,80}\.(mp4|webm)|https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11})$/
 
 const CATFILE = 'src/data/categories.json'
 async function getCategories(env) {
@@ -190,15 +192,23 @@ async function getCategories(env) {
   if (!res.ok) throw new Error(`GitHub ${res.status}`)
   return JSON.parse(await res.text())
 }
-async function commit(env, products, images, categories) {
+async function commit(env, products, images, categories, videos) {
   if (!Array.isArray(products)) throw new Error('products must be a list')
   for (const p of products) {
     if (!p || typeof p.slug !== 'string' || typeof p.name !== 'string' || typeof p.price !== 'number') throw new Error('Bad product data')
+    if (p.video != null && p.video !== '' && !VID_URL.test(String(p.video))) throw new Error('Video link sahi nahi')
+    if (typeof p.description === 'string' && p.description.length > 4000) throw new Error('Description bohat lambi hai')
   }
   const entries = []
   for (const [path, b64] of Object.entries(images || {})) {
     if (!IMG_PATH.test(path)) throw new Error('Bad image path')
     if (typeof b64 !== 'string' || b64.length > 2_000_000) throw new Error('Image too large')
+    const blob = await gh(env, '/git/blobs', { method: 'POST', body: JSON.stringify({ content: b64, encoding: 'base64' }) })
+    entries.push({ path, mode: '100644', type: 'blob', sha: blob.sha })
+  }
+  for (const [path, b64] of Object.entries(videos || {})) {
+    if (!VID_PATH.test(path)) throw new Error('Bad video path')
+    if (typeof b64 !== 'string' || b64.length > 9_000_000) throw new Error('Video bohat bari hai (6 MB se chhoti rakhein)')
     const blob = await gh(env, '/git/blobs', { method: 'POST', body: JSON.stringify({ content: b64, encoding: 'base64' }) })
     entries.push({ path, mode: '100644', type: 'blob', sha: blob.sha })
   }
@@ -225,47 +235,81 @@ async function commit(env, products, images, categories) {
   return made.sha
 }
 
-const PROMPT = `You write product listings for a Pakistani online store that sells electronics and kids items.
-Look at the product photo and reply with ONLY a JSON object, no other text:
-{"name": "short product name, max 6 words", "nameUr": "the name in Urdu script", "shortDescription": "one sentence", "description": "2-3 sentences describing only what is visible", "highlights": ["3 or 4 short bullet points"]}
-Do not invent technical specs such as battery hours or ratings. Use simple, friendly English.`
+const TEXT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
+const TEXT_FALLBACK = '@cf/meta/llama-3.1-8b-instruct'
+const PROMPT = `You write product listings for a Pakistani online store that sells electronics accessories, gadgets and kids items.
+Reply with ONLY a JSON object, no other text:
+{"name": "short product name, max 6 words", "nameUr": "the name in Urdu script", "shortDescription": "one catchy sentence, max 20 words", "description": "120 to 180 words in 3 short paragraphs separated by a blank line", "highlights": ["5 or 6 short bullet points"]}
+How to write the description: paragraph 1 says what the product is and who it is for; paragraph 2 explains the main features and how it helps in daily use; paragraph 3 covers why it is a good buy (look, comfort, value, easy to use, gift idea) and ends with a gentle line inviting the customer to order with Cash on Delivery.
+Rules: use simple, friendly English. Use ONLY the facts the seller gave or what is visible in the photo. Never invent exact specs such as battery hours, Bluetooth version, warranty, brand name, waterproof rating or range; when a detail is unknown, describe the benefit in general words instead.
+For nameUr write natural Pakistani Urdu in Urdu script only (Arabic/Urdu letters). Common tech words may be written in Urdu letters, for example Bluetooth as بلوٹوتھ and Earbuds as ایئربڈز.`
 
-async function runModel(env, dataUrl, hint) {
+function userNote(name, hint, details) {
+  return [
+    name ? `Product name given by the seller: ${name}` : '',
+    hint ? `Category: ${hint}` : '',
+    details ? `Details the seller gave (use these facts): ${details}` : '',
+  ].filter(Boolean).join('\n')
+}
+function parseListing(out) {
+  // Workers AI sometimes returns the reply as an already-parsed object instead of a string.
+  const raw = typeof out === 'string' ? out : out && out.response
+  if (raw && typeof raw === 'object') return raw
+  const text = String(raw || '')
+  const a = text.indexOf('{')
+  const b = text.lastIndexOf('}')
+  if (a < 0 || b < a) throw new Error('AI did not return a listing')
+  return JSON.parse(text.slice(a, b + 1))
+}
+const isUrdu = (t) => /[\u0600-\u06FF]/.test(String(t || '')) && !/[\u0900-\u0DFF]/.test(String(t))
+
+async function runModel(env, dataUrl, hint, name, details) {
   const messages = [{ role: 'user', content: [
-    { type: 'text', text: PROMPT + (hint ? `\nThe seller says this product is: ${hint}` : '') },
+    { type: 'text', text: PROMPT + '\n' + userNote(name, hint, details) },
     { type: 'image_url', image_url: { url: dataUrl } },
   ] }]
-  return env.AI.run(MODEL, { messages, max_tokens: 600 })
+  return env.AI.run(MODEL, { messages, max_tokens: 1000 })
 }
-
-async function describe(env, dataUrl, hint) {
-  let out
+async function fromPhoto(env, dataUrl, hint, name, details) {
   try {
-    out = await runModel(env, dataUrl, hint)
+    return parseListing(await runModel(env, dataUrl, hint, name, details))
   } catch (e) {
     // First use of this model needs a one-time licence acceptance.
     await env.AI.run(MODEL, { prompt: 'agree' })
-    out = await runModel(env, dataUrl, hint)
+    return parseListing(await runModel(env, dataUrl, hint, name, details))
   }
-  // Workers AI sometimes returns the reply as an already-parsed object instead of a string.
-  const raw = typeof out === 'string' ? out : out && out.response
-  let d
-  if (raw && typeof raw === 'object') {
-    d = raw
-  } else {
-    const text = String(raw || '')
-    const a = text.indexOf('{')
-    const b = text.lastIndexOf('}')
-    if (a < 0 || b < a) throw new Error('AI did not return a listing')
-    d = JSON.parse(text.slice(a, b + 1))
+}
+async function fromName(env, name, hint, details) {
+  const messages = [{ role: 'system', content: PROMPT }, { role: 'user', content: userNote(name, hint, details) }]
+  try {
+    return parseListing(await env.AI.run(TEXT_MODEL, { messages, max_tokens: 1000 }))
+  } catch (e) {
+    return parseListing(await env.AI.run(TEXT_FALLBACK, { messages, max_tokens: 1000 }))
   }
+}
+async function urduName(env, name) {
+  try {
+    const out = await env.AI.run(TEXT_MODEL, { messages: [
+      { role: 'system', content: 'Translate the product name into natural Pakistani Urdu written in Urdu script. Reply with ONLY the Urdu text, nothing else. Tech words may be written in Urdu letters (Bluetooth = بلوٹوتھ).' },
+      { role: 'user', content: name },
+    ], max_tokens: 60 })
+    const t = String((typeof out === 'string' ? out : out && out.response) || '').trim().split('\n')[0].replace(/["“”]/g, '')
+    return isUrdu(t) && t.length <= 80 ? t : ''
+  } catch (e) { return '' }
+}
+
+async function describe(env, dataUrl, hint, name, details) {
+  const d = name ? await fromName(env, name, hint, details) : await fromPhoto(env, dataUrl, hint, name, details)
+  const finalName = name || String(d.name || '').slice(0, 100)
+  // The model sometimes writes Urdu badly (Hindi/Punjabi letters), so keep it only if it is really Urdu script; otherwise ask again.
+  let nameUr = isUrdu(d.nameUr) ? String(d.nameUr).slice(0, 80) : ''
+  if (!nameUr && finalName) nameUr = await urduName(env, finalName)
   return {
-    name: String(d.name || ''),
-    // The model writes Urdu badly (often Hindi/Punjabi letters), so only keep it if it is really Urdu script.
-    nameUr: /[\u0600-\u06FF]/.test(String(d.nameUr || '')) && !/[\u0900-\u0DFF]/.test(String(d.nameUr)) ? String(d.nameUr) : '',
-    shortDescription: String(d.shortDescription || ''),
-    description: String(d.description || ''),
-    highlights: Array.isArray(d.highlights) ? d.highlights.map(String).slice(0, 5) : [],
+    name: finalName,
+    nameUr,
+    shortDescription: String(d.shortDescription || '').slice(0, 200),
+    description: String(d.description || '').replace(/\r/g, '').slice(0, 2500),
+    highlights: Array.isArray(d.highlights) ? d.highlights.map((h) => String(h).slice(0, 80)).slice(0, 6) : [],
   }
 }
 
@@ -286,6 +330,15 @@ function sitemapXml(origin) {
 }
 const robotsTxt = (origin) => `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order/\nDisallow: /track\n\nSitemap: ${origin}/sitemap.xml\n`
 
+function videoLd(p, origin) {
+  const yt = String(p.video).match(/v=([A-Za-z0-9_-]{11})$/)
+  return {
+    '@type': 'VideoObject', name: p.name, description: p.shortDescription || p.name,
+    uploadDate: p.createdAt || new Date().toISOString().slice(0, 10),
+    thumbnailUrl: yt ? `https://i.ytimg.com/vi/${yt[1]}/hqdefault.jpg` : origin + (p.images && p.images[0] || '/img/og-image.jpg'),
+    ...(yt ? { embedUrl: `https://www.youtube.com/embed/${yt[1]}` } : { contentUrl: origin + p.video }),
+  }
+}
 async function productPage(req, env, url) {
   const slug = decodeURIComponent(url.pathname.split('/')[2] || '')
   const p = PRODUCTS.find((x) => x.slug === slug && !x.hidden)
@@ -311,6 +364,7 @@ async function productPage(req, env, url) {
       {
         '@type': 'Product', name: p.name, description: p.description || p.shortDescription || p.name, sku: p.id,
         image: (p.images || []).map((x) => url.origin + x), url: pageUrl,
+        ...(p.video ? { subjectOf: videoLd(p, url.origin) } : {}),
         ...(rating ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: rating.avg, reviewCount: rating.count } } : {}),
         offers: {
           '@type': 'Offer', url: pageUrl, priceCurrency: 'PKR', price: String(rawPrice), itemCondition: 'https://schema.org/NewCondition',
@@ -576,13 +630,15 @@ export default {
         return json({ ok: true })
       }
       if (url.pathname === '/api/describe' && req.method === 'POST') {
-        const { image, hint } = await req.json()
-        if (typeof image !== 'string' || !image.startsWith('data:image/')) return json({ error: 'Bad image' }, 400)
-        return json(await describe(env, image, typeof hint === 'string' ? hint.slice(0, 80) : ''))
+        const { image, hint, name, details } = await req.json()
+        const nm = typeof name === 'string' ? name.trim().slice(0, 100) : ''
+        const hasImg = typeof image === 'string' && image.startsWith('data:image/')
+        if (!nm && !hasImg) return json({ error: 'Pehle product ka naam likhein ya photo select karein' }, 400)
+        return json(await describe(env, hasImg ? image : '', typeof hint === 'string' ? hint.slice(0, 80) : '', nm, typeof details === 'string' ? details.trim().slice(0, 600) : ''))
       }
       if (url.pathname === '/api/commit' && req.method === 'POST') {
-        const { products, images, categories } = await req.json()
-        return json({ ok: true, sha: await commit(env, products, images, categories) })
+        const { products, images, categories, videos } = await req.json()
+        return json({ ok: true, sha: await commit(env, products, images, categories, videos) })
       }
       return json({ error: 'Not found' }, 404)
     } catch (e) {

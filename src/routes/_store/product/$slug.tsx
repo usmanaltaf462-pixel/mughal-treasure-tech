@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { QtyStepper } from '@/components/CartDrawer'
 import { Price } from '@/components/Price'
 import { ProductCard } from '@/components/ProductCard'
+import { ProductVideo } from '@/components/ProductVideo'
 import { Reviews } from '@/components/Reviews'
 import { getCategory, getProductBySlug, products, dropActive, flashActive } from '@/data/catalog'
 import { Countdown } from '@/components/Countdown'
@@ -75,6 +76,12 @@ function ProductPage() {
               ))}
             </div>
           )}
+          {product.video && (
+            <div className="mt-5">
+              <h2 className="mb-2 text-sm font-bold uppercase tracking-wider text-ink/60">Product video</h2>
+              <ProductVideo src={product.video} poster={img(product.images[0], 800, 800)} title={product.name} />
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col pb-24 lg:pb-0">
@@ -104,7 +111,7 @@ function ProductPage() {
             <p className="mt-1 text-xs text-ink/50">Inclusive of all taxes</p>
           </div>
 
-          <p className="mt-5 leading-relaxed text-ink/75">{product.description}</p>
+          <p className="mt-5 whitespace-pre-line leading-relaxed text-ink/75">{product.description}</p>
 
           <ul className="mt-5 grid grid-cols-2 gap-2">
             {product.highlights.map((h) => (
