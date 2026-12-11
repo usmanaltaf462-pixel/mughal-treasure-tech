@@ -10,5 +10,20 @@
       "percent": 10
     }
   ],
-  "combos": []
+  "combos": [
+    {
+      "id": "cb-0w1kz",
+      "slug": "combo-bachat-double-maza-0w1kz",
+      "title": "Bachat double maza",
+      "titleUr": "",
+      "productIds": [
+        "p-1796314873225",
+        "p-1795367708993"
+      ],
+      "price": 900,
+      "active": true,
+      "endsAt": "2026-12-12T13:29:39.587Z",
+      "createdAt": "2026-12-11"
+    }
+  ]
 }
