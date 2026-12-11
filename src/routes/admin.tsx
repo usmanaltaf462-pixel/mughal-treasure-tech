@@ -103,6 +103,73 @@ async function makeOgCard(p: P, photoSrc: string): Promise<Blob> {
   return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Image nahi bani'))), 'image/jpeg', 0.9))
 }
 
+// ---------- Combo poster (one picture with all the products, like a restaurant deal poster) ----------
+type ComboSpec = { title: string; names: string[]; imgs: string[]; price: number; regular: number; limited: boolean }
+async function makeComboPoster(s: ComboSpec, fmt: Fmt): Promise<Blob> {
+  const story = fmt === 'story'; const W = 1080, H = story ? 1920 : 1080
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const x = c.getContext('2d')!; const FONT = 'Arial, Helvetica, sans-serif'
+  const bandTop = H - (story ? 330 : 300)
+  const g = x.createLinearGradient(0, 0, 0, bandTop); g.addColorStop(0, '#b21a1a'); g.addColorStop(1, '#6b0f0f'); x.fillStyle = g; x.fillRect(0, 0, W, H)
+  const rg = x.createRadialGradient(W / 2, bandTop * 0.45, 40, W / 2, bandTop * 0.45, W * 0.8); rg.addColorStop(0, 'rgba(255,255,255,0.16)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = rg; x.fillRect(0, 0, W, bandTop)
+  x.fillStyle = '#fbbf24'; x.fillRect(0, bandTop, W, H - bandTop)
+  // header: brand, "Special Combo Deal", title
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic'
+  const top = story ? 120 : 62
+  x.fillStyle = '#fff'; x.font = `800 ${story ? 40 : 32}px ${FONT}`; x.fillText('MUGHAL TREASURE TECH', W / 2, top)
+  x.fillStyle = '#fbbf24'; x.font = `italic 800 ${story ? 84 : 60}px Georgia, 'Times New Roman', serif`; x.fillText('Special Combo Deal', W / 2, top + (story ? 110 : 72))
+  let fs = story ? 108 : 80; let lines: string[] = []
+  for (; fs >= 44; fs -= 6) { x.font = `900 ${fs}px ${FONT}`; lines = wrapText(x, s.title.toUpperCase(), W - 140, 9); if (lines.length <= 2 && lines.every((l) => x.measureText(l).width <= W - 140)) break }
+  x.fillStyle = '#fff'; lines.slice(0, 2).forEach((ln, i) => x.fillText(ln, W / 2, top + (story ? 240 : 156) + i * fs * 1.02))
+  // product circles
+  const n = Math.min(4, s.imgs.length); const cy = 520
+  let pos: Array<[number, number, number]>
+  if (!story) pos = n === 2 ? [[320, cy, 165], [760, cy, 165]] : n === 3 ? [[200, cy, 150], [540, cy, 150], [880, cy, 150]] : [[165, cy, 115], [415, cy, 115], [665, cy, 115], [915, cy, 115]]
+  else pos = n === 2 ? [[540, 750, 190], [540, 1260, 190]] : n === 3 ? [[290, 750, 180], [790, 750, 180], [540, 1260, 180]] : [[290, 750, 180], [790, 750, 180], [290, 1260, 180], [790, 1260, 180]]
+  for (let i = 0; i < n; i++) {
+    const [cx, py, r] = pos[i]
+    x.beginPath(); x.arc(cx, py, r + 14, 0, Math.PI * 2); x.fillStyle = '#fbbf24'; x.fill()
+    x.beginPath(); x.arc(cx, py, r + 5, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill()
+    try {
+      const im = await loadImg(s.imgs[i]); x.save(); x.beginPath(); x.arc(cx, py, r, 0, Math.PI * 2); x.clip()
+      const k = Math.max((2 * r) / im.naturalWidth, (2 * r) / im.naturalHeight); const w = im.naturalWidth * k; const h = im.naturalHeight * k
+      x.drawImage(im, cx - w / 2, py - h / 2, w, h); x.restore()
+    } catch { /* photo missing */ }
+    const bw = Math.min(2 * r + 70, story ? 420 : 330); const bh = 84; const by = py + r + 28
+    x.fillStyle = '#fff'; rr(x, cx - bw / 2, by, bw, bh, 22); x.fill()
+    x.fillStyle = '#1f1f1f'; x.font = `800 ${story ? 32 : 28}px ${FONT}`; x.textBaseline = 'middle'
+    const ls = wrapText(x, s.names[i] || '', bw - 24, 2); const lh = story ? 36 : 32
+    ls.forEach((ln, j) => x.fillText(ln, cx, by + bh / 2 + (j - (ls.length - 1) / 2) * lh))
+    x.textBaseline = 'alphabetic'
+    if (n === 2 && !story && i === 0) { x.fillStyle = '#fbbf24'; x.font = `900 90px ${FONT}`; x.textBaseline = 'middle'; x.fillText('+', 540, py); x.textBaseline = 'alphabetic' }
+  }
+  // "SAVE" sticker
+  const save = s.regular - s.price
+  if (save > 0) {
+    const sr = story ? 100 : 80; const sx = W - 130; const sy = story ? 610 : 385
+    x.save(); x.translate(sx, sy); x.rotate(-0.2); x.beginPath(); x.arc(0, 0, sr, 0, Math.PI * 2); x.fillStyle = '#fbbf24'; x.fill(); x.lineWidth = 7; x.strokeStyle = '#fff'; x.stroke()
+    x.fillStyle = '#7f1d1d'; x.textAlign = 'center'; x.font = `900 ${story ? 34 : 28}px ${FONT}`; x.fillText('SAVE', 0, -sr * 0.12)
+    let sf = story ? 44 : 36; x.font = `900 ${sf}px ${FONT}`; const st = 'Rs ' + save.toLocaleString('en-PK'); while (x.measureText(st).width > sr * 1.6 && sf > 20) { sf -= 2; x.font = `900 ${sf}px ${FONT}` }
+    x.fillText(st, 0, sr * 0.38); x.restore()
+  }
+  // bottom band: order info (left), price badge (right)
+  const by0 = bandTop + 60
+  x.textAlign = 'left'; x.fillStyle = '#b91c1c'; rr(x, 60, by0, 250, 56, 28); x.fill()
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 30px ${FONT}`; x.fillText('ORDER NOW', 185, by0 + 29)
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.fillStyle = '#7f1d1d'; x.font = `900 56px ${FONT}`; x.fillText(SITE.phoneDisplay, 60, by0 + 120)
+  x.font = `700 24px ${FONT}`; x.fillText(location.host, 60, by0 + 160)
+  x.font = `800 26px ${FONT}`; x.fillText('Cash on Delivery • All Pakistan', 60, by0 + 198)
+  const bx = W - 360; const bhh = 180
+  x.fillStyle = '#991b1b'; rr(x, bx, by0, 330, bhh, 28); x.fill()
+  x.textAlign = 'center'; x.fillStyle = '#fbbf24'; x.font = `800 30px ${FONT}`; x.fillText('ONLY', bx + 165, by0 + 42)
+  let pf = 88; x.font = `900 ${pf}px ${FONT}`; const pt = s.price.toLocaleString('en-PK'); while (x.measureText(pt).width > 290 && pf > 40) { pf -= 4; x.font = `900 ${pf}px ${FONT}` }
+  x.fillStyle = '#fff'; x.fillText(pt, bx + 165, by0 + 122)
+  x.fillStyle = '#fbbf24'; x.font = `800 26px ${FONT}`; x.fillText('RUPEES', bx + 165, by0 + 166)
+  x.fillStyle = '#fff'; rr(x, bx, by0 + bhh + 12, 330, 40, 20); x.fill()
+  x.fillStyle = '#b91c1c'; x.textBaseline = 'middle'; x.font = `900 22px ${FONT}`; x.fillText(s.limited ? 'LIMITED TIME OFFER' : 'SPECIAL OFFER', bx + 165, by0 + bhh + 33)
+  return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Image nahi bani'))), 'image/jpeg', 0.92))
+}
+
 function makeCaption(p: P) {
   const price = curPrice(p); const old = price < Number(p.price) ? Number(p.price) : 0
   return [
@@ -421,7 +488,7 @@ function Admin() {
     if (!shareFor) return
     let dead = false; let url = ''
     setShareImg(''); setShareBlob(null)
-    makeCard(shareFor, fmt).then((b) => { if (dead) return; url = URL.createObjectURL(b); setShareBlob(b); setShareImg(url) }).catch(() => setMsg('❌ Share image nahi ban saki.'))
+    ;(shareFor._poster ? makeComboPoster(shareFor._poster, fmt) : makeCard(shareFor, fmt)).then((b) => { if (dead) return; url = URL.createObjectURL(b); setShareBlob(b); setShareImg(url) }).catch(() => setMsg('❌ Share image nahi ban saki.'))
     return () => { dead = true; if (url) URL.revokeObjectURL(url) }
   }, [shareFor, fmt])
   const openShare = (p: P) => { setCaption(makeCaption(p)); setShareFor(p) }
@@ -469,8 +536,8 @@ function Admin() {
     if (d.tiers && d.tiers.length) setDTiers(d.tiers.map((t: P) => ({ qty: String(t.qty), percent: String(t.percent) })))
     setMsg('')
   })
-  const saveDeals = (next: P, done: string) => run('Save ho raha hai…', async () => {
-    await api('/api/commit', { products: products || [], images: {}, deals: next })
+  const saveDeals = (next: P, done: string, images: Record<string, string> = {}) => run('Save ho raha hai…', async () => {
+    await api('/api/commit', { products: products || [], images, deals: next })
     setDeals(next); setMsg('✅ ' + done)
   })
   const saveTiers = () => {
@@ -486,7 +553,17 @@ function Admin() {
     if (c.endsAt && Date.parse(c.endsAt) <= Date.now()) return 'Khatam ho gaya'
     return 'Chal raha hai ✅'
   }
-  const addCombo = () => {
+  const comboSpec = (c: P): ComboSpec => {
+    const ps = c.productIds.map((id: string) => (products || []).find((x) => x.id === id)).filter(Boolean) as P[]
+    return { title: c.title, names: ps.map((x) => String(x.name).trim()), imgs: ps.map((x) => x.images[0]), price: Number(c.price), regular: comboRegular(c.productIds), limited: !!c.endsAt }
+  }
+  // Square picture that the site shows on the combo card / page / link preview.
+  const comboPhoto = async (c: P, images: Record<string, string>) => {
+    const path = `/img/combo-${c.id}-${Date.now().toString(36).slice(-4)}.jpg`
+    images['public' + path] = await blobToB64(await makeComboPoster(comboSpec(c), 'square'))
+    return path
+  }
+  const addCombo = async () => {
     const title = cbTitle.trim(); const price = Number(cbPrice); const hrs = Number(cbHours || 0)
     if (!title) return setMsg('❌ Combo ka naam likhein.')
     if (cbSel.length < 2) return setMsg('❌ Kam az kam 2 products chunein.')
@@ -494,18 +571,34 @@ function Admin() {
     if (hrs < 0) return setMsg('❌ Ghante sahi likhein.')
     const base = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'deal'
     const suffix = Date.now().toString(36).slice(-5)
-    const c = { id: 'cb-' + suffix, slug: `combo-${base}-${suffix}`, title, titleUr: cbUr.trim(), productIds: cbSel, price, active: true, endsAt: hrs > 0 ? new Date(Date.now() + hrs * 3600e3).toISOString() : null, createdAt: new Date().toISOString().slice(0, 10) }
-    saveDeals({ ...(deals || { tiersOn: false, tiers: [] }), combos: [c, ...((deals && deals.combos) || [])] }, 'Combo ban gaya (1-2 minute mein home page par nazar aayega).')
+    const c: P = { id: 'cb-' + suffix, slug: `combo-${base}-${suffix}`, title, titleUr: cbUr.trim(), productIds: cbSel, price, active: true, endsAt: hrs > 0 ? new Date(Date.now() + hrs * 3600e3).toISOString() : null, createdAt: new Date().toISOString().slice(0, 10) }
+    const images: Record<string, string> = {}
+    try { c.image = await comboPhoto(c, images) } catch { /* the site falls back to the product photos */ }
+    saveDeals({ ...(deals || { tiersOn: false, tiers: [] }), combos: [c, ...((deals && deals.combos) || [])] }, 'Combo ban gaya (1-2 minute mein home page par nazar aayega).', images)
     setCbTitle(''); setCbUr(''); setCbSel([]); setCbPrice(''); setCbHours('')
   }
-  const setCombos = (list: P[], done: string) => saveDeals({ ...(deals as P), combos: list }, done)
+  const refreshPhoto = async (c: P, price?: number) => {
+    const next: P = { ...c, ...(price ? { price } : {}) }
+    const images: Record<string, string> = {}
+    try { next.image = await comboPhoto(next, images) } catch { return setMsg('❌ Combo ki picture nahi ban saki.') }
+    setCombos((deals?.combos || []).map((x: P) => (x.id === c.id ? next : x)), price ? 'Combo ki qeemat badal gayi (1-2 minute mein).' : 'Combo ki picture nayi ban gayi (1-2 minute mein).', images)
+  }
+  const shareCombo = (c: P) => {
+    setCaption([
+      `🎁 ${c.title} — COMBO DEAL`, `✅ ${comboSpec(c).names.join(' + ')}`,
+      `💰 Sirf ${money(c.price)} (alag alag ${money(comboRegular(c.productIds))})`, ...(c.endsAt ? ['⏳ Limited time offer — jaldi karein!'] : []),
+      '✅ Cash on Delivery — poore Pakistan mein', `📲 Order karein WhatsApp par: ${SITE.phoneDisplay}`, `🛒 ${location.origin}/product/${c.slug}`,
+    ].join('\n'))
+    setShareFor({ name: c.title, slug: c.slug, price: c.price, _poster: comboSpec(c) })
+  }
+  const setCombos = (list: P[], done: string, images: Record<string, string> = {}) => saveDeals({ ...(deals as P), combos: list }, done, images)
   const toggleCombo = (c: P) => setCombos((deals?.combos || []).map((x: P) => (x.id === c.id ? { ...x, active: !x.active } : x)), c.active ? 'Combo pause ho gaya (1-2 minute mein).' : 'Combo dobara chalu (1-2 minute mein).')
   const delCombo = (c: P) => confirm(`"${c.title}" combo delete karein?`) && setCombos((deals?.combos || []).filter((x: P) => x.id !== c.id), 'Combo delete ho gaya (1-2 minute mein).')
   const priceCombo = (c: P) => {
     const np = prompt(`${c.title}\nNayi combo qeemat (Rs ${comboRegular(c.productIds)} se kam):`, String(c.price)); if (np === null) return
     const v = Number(np)
     if (!(v > 0) || v >= comboRegular(c.productIds)) return setMsg(`❌ Qeemat Rs ${comboRegular(c.productIds)} se kam honi chahiye.`)
-    setCombos((deals?.combos || []).map((x: P) => (x.id === c.id ? { ...x, price: v } : x)), 'Combo ki qeemat badal gayi (1-2 minute mein).')
+    refreshPhoto(c, v)
   }
   const copyCombo = async (c: P) => { const u = location.origin + '/product/' + c.slug; try { await navigator.clipboard.writeText(u); setMsg('✅ Combo ka link copy ho gaya.') } catch { setMsg(u) } }
   const edit = (p: P) => {
@@ -797,7 +890,9 @@ function Admin() {
                     <div>Combo Rs {c.price} <span className="text-black/40">(alag alag Rs {comboRegular(c.productIds)})</span></div>
                     <div className="text-xs text-black/60">{comboLive(c)}{c.endsAt ? ` · khatam: ${new Date(c.endsAt).toLocaleString()}` : ''}</div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+                      <button className="font-semibold text-[#128c4a]" disabled={busy} onClick={() => shareCombo(c)}>Share / Status</button>
                       <button className="font-semibold text-green-700" onClick={() => copyCombo(c)}>Link copy</button>
+                      <button className="font-semibold text-black/60" disabled={busy} onClick={() => refreshPhoto(c)}>Photo dobara</button>
                       <button className="font-semibold text-brand-600" disabled={busy} onClick={() => priceCombo(c)}>Qeemat</button>
                       <button className="font-semibold text-black/60" disabled={busy} onClick={() => toggleCombo(c)}>{c.active ? 'Pause' : 'Chalu karein'}</button>
                       <button className="font-semibold text-red-600" disabled={busy} onClick={() => delCombo(c)}>Delete</button>

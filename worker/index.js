@@ -224,7 +224,8 @@ function comboLive(c) {
   const names = ps.map((p) => String(p.name).trim())
   return {
     id: 'combo:' + c.id, slug: c.slug, name: c.title, price: Math.max(regular, c.price), salePrice: c.price,
-    stock: Math.min(...ps.map((p) => p.stock)), createdAt: c.createdAt || '', images: ps.map((p) => p.images[0]).filter(Boolean),
+    stock: Math.min(...ps.map((p) => p.stock)), createdAt: c.createdAt || '', images: [...(c.image ? [c.image] : []), ...ps.map((p) => p.images[0]).filter(Boolean)],
+    ...(c.image ? { og: c.image, ogSquare: true } : {}),
     shortDescription: `${ps.length} products ek saath sasta: ${names.join(' + ')}`,
     description: `Get ${ps.length} products together at one special combo price.\n\nIncluded in this combo:\n${names.map((n) => '• ' + n).join('\n')}`,
   }
@@ -262,9 +263,11 @@ function cleanDeals(d, products) {
     if (productIds.length < 2 || productIds.length > 4) throw new Error('Combo mein 2 se 4 products hone chahiye')
     const price = Math.floor(Number(c.price))
     if (!(price > 0)) throw new Error('Combo ki qeemat sahi likhein')
+    const image = c.image ? String(c.image) : ''
+    if (image && !/^\/img\/[a-z0-9-]{1,80}\.(webp|jpg)$/.test(image)) throw new Error('Combo ki picture ka path sahi nahi')
     let endsAt = null
     if (c.endsAt) { if (Number.isNaN(Date.parse(c.endsAt))) throw new Error('Combo ki end date sahi nahi'); endsAt = new Date(c.endsAt).toISOString() }
-    return { id: c.id, slug: c.slug, title, titleUr: String(c.titleUr || '').trim().slice(0, 80), productIds, price, active: !!c.active, endsAt, createdAt: String(c.createdAt || '').slice(0, 10) }
+    return { id: c.id, slug: c.slug, title, titleUr: String(c.titleUr || '').trim().slice(0, 80), productIds, price, ...(image ? { image } : {}), active: !!c.active, endsAt, createdAt: String(c.createdAt || '').slice(0, 10) }
   })
   return JSON.stringify({ tiersOn: !!d.tiersOn, tiers, combos: out }, null, 2) + '\n'
 }
@@ -487,7 +490,7 @@ async function productPage(req, env, url) {
     ],
   }
   const ldTag = `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script><link rel="canonical" href="${esc(pageUrl)}">`
-  const tags = `<meta name="description" content="${esc(desc)}"><meta property="og:type" content="product"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${esc(image)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:url" content="${esc(url.origin + '/product/' + p.slug)}"><meta property="og:site_name" content="Mughal Treasure Tech"><meta name="twitter:card" content="summary_large_image">${ldTag}`
+  const tags = `<meta name="description" content="${esc(desc)}"><meta property="og:type" content="product"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${esc(image)}"><meta property="og:image:width" content="${p.ogSquare ? 1080 : 1200}"><meta property="og:image:height" content="${p.ogSquare ? 1080 : 630}"><meta property="og:url" content="${esc(url.origin + '/product/' + p.slug)}"><meta property="og:site_name" content="Mughal Treasure Tech"><meta name="twitter:card" content="summary_large_image">${ldTag}`
   return new HTMLRewriter()
     .on('title', { element(e) { e.setInnerContent(title) } })
     .on('meta[name="description"], meta[property^="og:"], meta[name^="twitter:"]', { element(e) { e.remove() } })

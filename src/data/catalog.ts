@@ -107,6 +107,8 @@ export interface Combo {
   titleUr?: string
   productIds: Array<string>
   price: number
+  /** Poster-style picture with all the combo's products together (made in admin). */
+  image?: string
   active: boolean
   endsAt?: string | null
   createdAt?: string
@@ -148,7 +150,7 @@ export function comboProduct(c: Combo): Product | null {
     name: c.title,
     nameUr: c.titleUr || c.title,
     categoryId: ps[0].categoryId,
-    images: ps.map((p) => p.images[0]).filter(Boolean),
+    images: [...(c.image ? [c.image] : []), ...ps.map((p) => p.images[0]).filter(Boolean)],
     shortDescription: `${ps.length} products ek saath sasta: ${names.join(' + ')}`,
     description: `Get ${ps.length} products together at one special combo price${save > 0 ? ` and save Rs ${save.toLocaleString('en-PK')} compared with buying them one by one` : ''}.\n\nIncluded in this combo:\n${names.map((n) => '• ' + n).join('\n')}`,
     highlights: names,
