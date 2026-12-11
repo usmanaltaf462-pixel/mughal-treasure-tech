@@ -12,6 +12,20 @@
   ],
   "combos": [
     {
+      "id": "cb-7stug",
+      "slug": "combo-best-deal-7stug",
+      "title": "Best deal",
+      "titleUr": "",
+      "productIds": [
+        "p-1796990773766",
+        "p-1796314873225"
+      ],
+      "price": 500,
+      "active": true,
+      "endsAt": null,
+      "createdAt": "2026-12-11"
+    },
+    {
       "id": "cb-0w1kz",
       "slug": "combo-bachat-double-maza-0w1kz",
       "title": "Bachat double maza",
