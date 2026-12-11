@@ -25,6 +25,7 @@ export function ProductCard({ product, sold, rank }: { product: Product; sold?: 
           {rank && rank <= 3 && <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">🔥 TOP {rank}</span>}
           {flashActive(product) && <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">⚡ FLASH</span>}
           {dropActive(product) && <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">📉 PRICE DROP</span>}
+          {product.combo && <span className="rounded bg-purple-600 px-1.5 py-0.5 text-[10px] font-bold text-white">🎁 COMBO · {product.combo.items.length} items</span>}
           {product.isNew && <span className="rounded bg-ink px-1.5 py-0.5 text-[10px] font-bold text-white">NEW</span>}
         </div>
         {off > 0 && <span className="absolute right-0 top-2 rounded-l bg-brand-600 px-1.5 py-0.5 text-[11px] font-bold text-white">-{off}%</span>}

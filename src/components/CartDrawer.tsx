@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { DealNudge } from '@/components/DealNudge'
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { FREE_DELIVERY_THRESHOLD } from '@/data/catalog'
@@ -90,6 +91,7 @@ export function CartDrawer() {
                       </button>
                     </div>
                     <p className="text-xs text-ink/50">{formatPKR(it.unitPrice)} each</p>
+                    <DealNudge qty={it.qty} combo={!!it.product.combo} />
                     <div className="mt-auto flex items-center justify-between">
                       <QtyStepper qty={it.qty} max={it.product.stock} onChange={(n) => setQty(it.productId, n)} />
                       <span className="font-bold">{formatPKR(it.lineTotal)}</span>

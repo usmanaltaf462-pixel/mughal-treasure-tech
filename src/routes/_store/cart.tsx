@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { DealNudge } from '@/components/DealNudge'
 import { ShoppingBag, Trash2 } from 'lucide-react'
 import { FreeDeliveryBar, QtyStepper } from '@/components/CartDrawer'
 import { useCart } from '@/lib/cart'
@@ -51,6 +52,7 @@ function CartPage() {
                     {formatPKR(it.unitPrice)}
                     {it.unitPrice < it.product.price && <span className="ml-2 text-xs text-ink/40 line-through">{formatPKR(it.product.price)}</span>}
                   </p>
+                  <DealNudge qty={it.qty} combo={!!it.product.combo} />
                   <div className="mt-auto flex items-center justify-between pt-2">
                     <QtyStepper qty={it.qty} max={it.product.stock} onChange={(n) => setQty(it.productId, n)} />
                     <span className="text-lg font-bold">{formatPKR(it.lineTotal)}</span>

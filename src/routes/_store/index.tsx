@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { ProductCard } from '@/components/ProductCard'
 import { WhatsAppOffers } from '@/components/WhatsAppOffers'
 import { Countdown } from '@/components/Countdown'
-import { categories, dropActive, flashActive, products } from '@/data/catalog'
+import { categories, dropActive, flashActive, getCombos, products } from '@/data/catalog'
 import type { Product } from '@/data/catalog'
 import { img } from '@/lib/format'
 
@@ -206,6 +206,7 @@ function Home() {
   for (let n = 0; n < 40; n++) for (const list of byCat) if (list[n]) mixed.push(list[n])
   const justForYou = [...mixed, ...products.filter((p) => !mixed.includes(p))]
   const flash = products.filter((p) => flashActive(p))
+  const combos = getCombos()
   const drops = products.filter((p) => dropActive(p)).slice(0, 5)
   const soonest = flash.map((p) => p.flashEnds as string).sort()[0]
   const [, refresh] = useState(0)
@@ -230,6 +231,16 @@ function Home() {
         >
           <div className={GRID}>
             {flash.slice(0, 10).map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {combos.length > 0 && (
+        <Panel id="combos" title="🎁 Combo Deals" ur="کومبو آفر">
+          <div className={GRID}>
+            {combos.slice(0, 10).map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
           </div>

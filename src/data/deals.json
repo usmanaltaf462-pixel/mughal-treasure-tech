@@ -1,0 +1,8 @@
+{
+  "tiersOn": false,
+  "tiers": [
+    { "qty": 2, "percent": 5 },
+    { "qty": 3, "percent": 10 }
+  ],
+  "combos": []
+}

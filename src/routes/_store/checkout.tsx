@@ -75,7 +75,7 @@ function Checkout() {
         postalCode: form.postalCode.trim() || undefined,
         notes: form.notes.trim() || undefined,
       },
-      items: items.map((i) => ({ productId: i.productId, name: i.product.name, image: i.product.images[0], qty: i.qty, unitPrice: i.unitPrice })),
+      items: items.map((i) => ({ productId: i.productId, name: i.tierPercent > 0 ? `${i.product.name} (Qty deal -${i.tierPercent}%)` : i.product.name, image: i.product.images[0], qty: i.qty, unitPrice: i.unitPrice })),
       subtotal,
       delivery,
       total,

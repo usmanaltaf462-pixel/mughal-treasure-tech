@@ -6,7 +6,7 @@ import { Price } from '@/components/Price'
 import { ProductCard } from '@/components/ProductCard'
 import { ProductVideo } from '@/components/ProductVideo'
 import { Reviews } from '@/components/Reviews'
-import { getCategory, getProductBySlug, products, dropActive, flashActive } from '@/data/catalog'
+import { dealTiers, effectivePrice, getCategory, getProductBySlug, nextTier, products, dropActive, flashActive, tierPercent } from '@/data/catalog'
 import { Countdown } from '@/components/Countdown'
 import { useCart } from '@/lib/cart'
 import { formatPKR, img } from '@/lib/format'
@@ -42,7 +42,10 @@ function ProductPage() {
   const [qty, setQty] = useState(1)
   const [active, setActive] = useState(0)
   const soldOut = product.stock <= 0
-  const related = products.filter((p) => p.categoryId === product.categoryId && p.id !== product.id).slice(0, 4)
+  const related = product.combo ? [] : products.filter((p) => p.categoryId === product.categoryId && p.id !== product.id).slice(0, 4)
+  const qtyPct = product.combo ? 0 : tierPercent(qty)
+  const qtyNext = product.combo ? null : nextTier(qty)
+  const qtyUnit = Math.round(effectivePrice(product) * (1 - qtyPct / 100))
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:py-10">
@@ -111,6 +114,28 @@ function ProductPage() {
             <p className="mt-1 text-xs text-ink/50">Inclusive of all taxes</p>
           </div>
 
+          {!product.combo && dealTiers.length > 0 && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm">
+              <p className="font-semibold text-amber-800">🎁 Zyada lo, kam do: {dealTiers.map((t) => `${t.qty} lo → ${t.percent}% off`).join(' · ')}</p>
+              {qtyPct > 0 ? (
+                <p className="mt-0.5 text-green-700">Aap ke {qty} par {qtyPct}% off: {formatPKR(qtyUnit)} each, total {formatPKR(qtyUnit * qty)}</p>
+              ) : qtyNext ? (
+                <p className="mt-0.5 text-amber-700">{qtyNext.qty} select karein to {qtyNext.percent}% off milega.</p>
+              ) : null}
+            </div>
+          )}
+
+          {product.combo && (
+            <div className="mt-4 rounded-xl border border-purple-200 bg-purple-50 p-3 text-sm">
+              <p className="font-semibold text-purple-800">🎁 Is combo mein:</p>
+              <ul className="mt-1 space-y-1">
+                {product.combo.items.map((it) => (
+                  <li key={it.id}><Link to="/product/$slug" params={{ slug: it.slug }} className="text-purple-900 underline-offset-2 hover:underline">{it.name}</Link></li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <p className="mt-5 whitespace-pre-line leading-relaxed text-ink/75">{product.description}</p>
 
           <ul className="mt-5 grid grid-cols-2 gap-2">
@@ -156,7 +181,7 @@ function ProductPage() {
         </div>
       </div>
 
-      <Reviews productId={product.id} />
+      {!product.combo && <Reviews productId={product.id} />}
       {related.length > 0 && (
         <section className="mt-16">
           <h2 className="mb-5 font-display text-2xl font-bold">You may also like</h2>

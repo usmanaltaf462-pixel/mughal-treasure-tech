@@ -194,7 +194,7 @@ function Admin() {
   const [stock, setStock] = useState('20')
   const [feat, setFeat] = useState(true)
   const [f, setF] = useState(empty)
-  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories'>('products')
+  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals'>('products')
   const [orders, setOrders] = useState<P[] | null>(null)
   const [customers, setCustomers] = useState<P[] | null>(null)
   const [reviews, setReviews] = useState<P[] | null>(null)
@@ -217,6 +217,14 @@ function Admin() {
   const [shareBlob, setShareBlob] = useState<Blob | null>(null)
   const [caption, setCaption] = useState('')
   const [details, setDetails] = useState('')
+  const [deals, setDeals] = useState<P | null>(null)
+  const [dOn, setDOn] = useState(false)
+  const [dTiers, setDTiers] = useState<Array<{ qty: string; percent: string }>>([{ qty: '2', percent: '5' }, { qty: '3', percent: '10' }])
+  const [cbTitle, setCbTitle] = useState('')
+  const [cbUr, setCbUr] = useState('')
+  const [cbSel, setCbSel] = useState<string[]>([])
+  const [cbPrice, setCbPrice] = useState('')
+  const [cbHours, setCbHours] = useState('')
   const [vidUrl, setVidUrl] = useState('')
   const [vidFile, setVidFile] = useState<VFile>(null)
   const [editing, setEditing] = useState<P | null>(null)
@@ -293,7 +301,7 @@ function Admin() {
   const loadCustomers = () => run('Customers load ho rahe hain…', async () => { setCustomers(await api('/api/customers')); setMsg('') })
   const loadReviews = () => run('Reviews load ho rahe hain…', async () => { setReviews(await api('/api/admin-reviews')); setMsg('') })
   const loadStats = () => run('Visitors load ho rahe hain…', async () => { setStats(await api('/api/stats')); setMsg('') })
-  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories') => {
+  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals') => {
     setTab(t)
     if (t === 'orders' || t === 'sales') loadOrders()
     if (t === 'customers') loadCustomers()
@@ -302,6 +310,7 @@ function Admin() {
     if (t === 'chats') loadChats()
     if (t === 'teach') loadNotes()
     if (t === 'offers') loadSubs()
+    if (t === 'deals') loadDeals()
     if (t === 'categories') run('Categories load ho rahi hain…', async () => { setCats(await api('/api/categories')); setMsg('') })
   }
   const reviewStatus = (r: P, status: string) => run('Update ho raha hai…', async () => {
@@ -454,6 +463,51 @@ function Admin() {
   }
   const toggleFeatured = (p: P) => commit((products || []).map((x) => (x.id === p.id ? { ...x, featured: !x.featured } : x)), {}, p.featured ? 'Featured se hata diya (1-2 minute mein).' : 'Featured mein add ho gaya (1-2 minute mein).')
   const toggleHide = (p: P) => commit((products || []).map((x) => (x.id === p.id ? { ...x, hidden: !x.hidden } : x)), {}, p.hidden ? 'Product dobara dikhne laga (1-2 minute mein).' : 'Product hide ho gaya (1-2 minute mein store se hat jayega).')
+  const loadDeals = () => run('Deals load ho rahi hain…', async () => {
+    const d = await api('/api/deals')
+    setDeals(d); setDOn(!!d.tiersOn)
+    if (d.tiers && d.tiers.length) setDTiers(d.tiers.map((t: P) => ({ qty: String(t.qty), percent: String(t.percent) })))
+    setMsg('')
+  })
+  const saveDeals = (next: P, done: string) => run('Save ho raha hai…', async () => {
+    await api('/api/commit', { products: products || [], images: {}, deals: next })
+    setDeals(next); setMsg('✅ ' + done)
+  })
+  const saveTiers = () => {
+    const tiers = dTiers.filter((t) => t.qty.trim() || t.percent.trim()).map((t) => ({ qty: Number(t.qty), percent: Number(t.percent) }))
+    if (dOn && !tiers.length) return setMsg('❌ Qty deal on karne ke liye kam az kam ek line likhein.')
+    saveDeals({ ...(deals || { combos: [] }), tiersOn: dOn, tiers }, dOn ? 'Zyada lo, kam do on ho gaya (1-2 minute mein site par).' : 'Zyada lo, kam do band ho gaya (1-2 minute mein).')
+  }
+  const comboRegular = (ids: string[]) => ids.reduce((n, id) => n + curPrice((products || []).find((x) => x.id === id) || { price: 0 }), 0)
+  const comboLive = (c: P) => {
+    const ps = c.productIds.map((id: string) => (products || []).find((x) => x.id === id))
+    if (ps.some((x: P | undefined) => !x || x.hidden || x.stock <= 0)) return 'Site par nahi dikh raha (koi product hide ya stock 0)'
+    if (!c.active) return 'Band (pause)'
+    if (c.endsAt && Date.parse(c.endsAt) <= Date.now()) return 'Khatam ho gaya'
+    return 'Chal raha hai ✅'
+  }
+  const addCombo = () => {
+    const title = cbTitle.trim(); const price = Number(cbPrice); const hrs = Number(cbHours || 0)
+    if (!title) return setMsg('❌ Combo ka naam likhein.')
+    if (cbSel.length < 2) return setMsg('❌ Kam az kam 2 products chunein.')
+    if (!(price > 0) || price >= comboRegular(cbSel)) return setMsg(`❌ Combo ki qeemat Rs ${comboRegular(cbSel)} se kam honi chahiye.`)
+    if (hrs < 0) return setMsg('❌ Ghante sahi likhein.')
+    const base = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'deal'
+    const suffix = Date.now().toString(36).slice(-5)
+    const c = { id: 'cb-' + suffix, slug: `combo-${base}-${suffix}`, title, titleUr: cbUr.trim(), productIds: cbSel, price, active: true, endsAt: hrs > 0 ? new Date(Date.now() + hrs * 3600e3).toISOString() : null, createdAt: new Date().toISOString().slice(0, 10) }
+    saveDeals({ ...(deals || { tiersOn: false, tiers: [] }), combos: [c, ...((deals && deals.combos) || [])] }, 'Combo ban gaya (1-2 minute mein home page par nazar aayega).')
+    setCbTitle(''); setCbUr(''); setCbSel([]); setCbPrice(''); setCbHours('')
+  }
+  const setCombos = (list: P[], done: string) => saveDeals({ ...(deals as P), combos: list }, done)
+  const toggleCombo = (c: P) => setCombos((deals?.combos || []).map((x: P) => (x.id === c.id ? { ...x, active: !x.active } : x)), c.active ? 'Combo pause ho gaya (1-2 minute mein).' : 'Combo dobara chalu (1-2 minute mein).')
+  const delCombo = (c: P) => confirm(`"${c.title}" combo delete karein?`) && setCombos((deals?.combos || []).filter((x: P) => x.id !== c.id), 'Combo delete ho gaya (1-2 minute mein).')
+  const priceCombo = (c: P) => {
+    const np = prompt(`${c.title}\nNayi combo qeemat (Rs ${comboRegular(c.productIds)} se kam):`, String(c.price)); if (np === null) return
+    const v = Number(np)
+    if (!(v > 0) || v >= comboRegular(c.productIds)) return setMsg(`❌ Qeemat Rs ${comboRegular(c.productIds)} se kam honi chahiye.`)
+    setCombos((deals?.combos || []).map((x: P) => (x.id === c.id ? { ...x, price: v } : x)), 'Combo ki qeemat badal gayi (1-2 minute mein).')
+  }
+  const copyCombo = async (c: P) => { const u = location.origin + '/product/' + c.slug; try { await navigator.clipboard.writeText(u); setMsg('✅ Combo ka link copy ho gaya.') } catch { setMsg(u) } }
   const edit = (p: P) => {
     setEditing(p)
     setEf({ name: p.name || '', nameUr: p.nameUr || '', categoryId: p.categoryId, price: String(p.price ?? ''), sale: p.salePrice ? String(p.salePrice) : '', stock: String(p.stock ?? 0), shortDescription: p.shortDescription || '', description: p.description || '', highlights: (p.highlights || []).join('\n') })
@@ -513,7 +567,7 @@ function Admin() {
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories'] as const).map((t) => (
+            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals'] as const).map((t) => (
               <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t}</button>
             ))}
           </div>
@@ -692,6 +746,66 @@ function Admin() {
                 </div>
               ))}
               {reviews && !reviews.length && <p className="text-black/50">Abhi koi review nahi.</p>}
+            </section>
+          )}
+          {tab === 'deals' && (
+            <section className="space-y-4">
+              <div className="space-y-3 rounded-2xl border border-black/10 p-4">
+                <h2 className="font-bold">🎁 Zyada lo, kam do</h2>
+                <p className="text-xs text-black/60">Ek hi product ki zyada tadad lene par khud discount lagta hai (cart aur product page par dikhta hai). Ye us waqt ki current qeemat (sale/flash) par lagta hai, is liye apna munafa dekh kar percent rakhein.</p>
+                <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={dOn} onChange={(e) => setDOn(e.target.checked)} /> Chalu karein</label>
+                {dTiers.map((t, i) => (
+                  <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+                    <input className={inp} inputMode="numeric" placeholder="Kitne lo (jaise 2)" value={t.qty} onChange={(e) => setDTiers(dTiers.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
+                    <input className={inp} inputMode="numeric" placeholder="% off (jaise 5)" value={t.percent} onChange={(e) => setDTiers(dTiers.map((x, j) => (j === i ? { ...x, percent: e.target.value } : x)))} />
+                    <button type="button" className="px-2 text-2xl leading-none text-black/40" aria-label="Line hatayen" onClick={() => setDTiers(dTiers.filter((_, j) => j !== i))}>×</button>
+                  </div>
+                ))}
+                {dTiers.length < 5 && <button type="button" className="text-sm font-semibold text-brand-600" onClick={() => setDTiers([...dTiers, { qty: '', percent: '' }])}>+ Aur line</button>}
+                <button className={btn + ' w-full'} disabled={busy || !deals} onClick={saveTiers}>Save karein</button>
+              </div>
+
+              <div className="space-y-3 rounded-2xl border border-black/10 p-4">
+                <h2 className="font-bold">🎁 Naya combo deal</h2>
+                <input className={inp} placeholder="Combo ka naam (jaise Earbuds + Neckband Deal)" value={cbTitle} onChange={(e) => setCbTitle(e.target.value)} />
+                <input className={inp} dir="rtl" placeholder="Urdu naam (optional)" value={cbUr} onChange={(e) => setCbUr(e.target.value)} />
+                <div className="text-sm font-semibold">Products chunein (2 se 4)</div>
+                <div className="max-h-56 space-y-1 overflow-auto rounded-xl border border-black/10 p-2">
+                  {(products || []).filter((x) => !x.hidden && x.stock > 0).map((x) => (
+                    <label key={x.id} className="flex items-center gap-2 rounded-lg px-1 py-1 text-sm">
+                      <input type="checkbox" checked={cbSel.includes(x.id)} disabled={!cbSel.includes(x.id) && cbSel.length >= 4} onChange={(e) => setCbSel(e.target.checked ? [...cbSel, x.id] : cbSel.filter((id) => id !== x.id))} />
+                      <img src={x.images[0]} alt="" className="h-8 w-8 rounded object-cover" />
+                      <span className="min-w-0 flex-1 truncate">{x.name}</span>
+                      <span className="shrink-0 text-xs text-black/50">Rs {curPrice(x)}</span>
+                    </label>
+                  ))}
+                </div>
+                {cbSel.length > 0 && <p className="text-sm">Alag alag khareedne par: <b>Rs {comboRegular(cbSel)}</b>{cbSel.length > 1 && <> · tajweez: Rs {Math.round((comboRegular(cbSel) * 0.9) / 10) * 10} (10% bachat)</>}</p>}
+                <div className="grid grid-cols-2 gap-2">
+                  <input className={inp} inputMode="numeric" placeholder="Combo qeemat (Rs)" value={cbPrice} onChange={(e) => setCbPrice(e.target.value)} />
+                  <input className={inp} inputMode="numeric" placeholder="Kitne ghante? (khali = hamesha)" value={cbHours} onChange={(e) => setCbHours(e.target.value)} />
+                </div>
+                <button className={btn + ' w-full'} disabled={busy || !deals} onClick={addCombo}>Combo banayen</button>
+              </div>
+
+              <div className="space-y-2">
+                <h2 className="font-bold">Mojooda combos ({deals?.combos?.length ?? 0})</h2>
+                {(deals?.combos || []).map((c: P) => (
+                  <div key={c.id} className="space-y-1 rounded-xl border border-black/10 p-3 text-sm">
+                    <div className="font-semibold">{c.title}</div>
+                    <div className="text-black/60">{c.productIds.map((id: string) => (products || []).find((x) => x.id === id)?.name || '(hata hua product)').join(' + ')}</div>
+                    <div>Combo Rs {c.price} <span className="text-black/40">(alag alag Rs {comboRegular(c.productIds)})</span></div>
+                    <div className="text-xs text-black/60">{comboLive(c)}{c.endsAt ? ` · khatam: ${new Date(c.endsAt).toLocaleString()}` : ''}</div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+                      <button className="font-semibold text-green-700" onClick={() => copyCombo(c)}>Link copy</button>
+                      <button className="font-semibold text-brand-600" disabled={busy} onClick={() => priceCombo(c)}>Qeemat</button>
+                      <button className="font-semibold text-black/60" disabled={busy} onClick={() => toggleCombo(c)}>{c.active ? 'Pause' : 'Chalu karein'}</button>
+                      <button className="font-semibold text-red-600" disabled={busy} onClick={() => delCombo(c)}>Delete</button>
+                    </div>
+                  </div>
+                ))}
+                {deals && !deals.combos?.length && <p className="text-black/50">Abhi koi combo nahi.</p>}
+              </div>
             </section>
           )}
           {tab === 'categories' && (

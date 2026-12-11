@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { DELIVERY_FEE, FREE_DELIVERY_THRESHOLD, effectivePrice, getProduct } from '@/data/catalog'
+import { DELIVERY_FEE, FREE_DELIVERY_THRESHOLD, effectivePrice, getProduct, tierPercent } from '@/data/catalog'
 import type { Product } from '@/data/catalog'
 
 export interface CartLine {
@@ -10,6 +10,8 @@ export interface CartLine {
 export interface CartItem extends CartLine {
   product: Product
   unitPrice: number
+  /** Buy-more-save-more discount in percent (0 = none). */
+  tierPercent: number
   lineTotal: number
 }
 
@@ -86,8 +88,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     for (const line of lines) {
       const product = getProduct(line.productId)
       if (!product) continue
-      const unitPrice = effectivePrice(product)
-      items.push({ ...line, product, unitPrice, lineTotal: unitPrice * line.qty })
+      const base = effectivePrice(product)
+      const pct = product.combo ? 0 : tierPercent(line.qty)
+      const unitPrice = pct > 0 ? Math.round(base * (1 - pct / 100)) : base
+      items.push({ ...line, product, unitPrice, tierPercent: pct, lineTotal: unitPrice * line.qty })
     }
     const subtotal = items.reduce((s, i) => s + i.lineTotal, 0)
     const savings = items.reduce((s, i) => s + (i.product.price - i.unitPrice) * i.qty, 0)

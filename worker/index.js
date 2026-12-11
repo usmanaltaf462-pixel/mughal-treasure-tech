@@ -1,10 +1,12 @@
 import PRODUCTS from '../src/data/products.json'
 import CATEGORIES from '../src/data/categories.json'
+import DEALS from '../src/data/deals.json'
 // Admin API for Mughal Treasure Tech. Runs only for /api/* requests.
 // Needs two secrets in Cloudflare: ADMIN_PASSWORD and GITHUB_TOKEN (Contents: read & write on this repo).
 const REPO = 'usmanaltaf462-pixel/mughal-treasure-tech'
 const BRANCH = 'main'
 const FILE = 'src/data/products.json'
+const DEALSFILE = 'src/data/deals.json'
 const MODEL = '@cf/meta/llama-3.2-11b-vision-instruct'
 
 const json = (data, status = 200) =>
@@ -123,9 +125,18 @@ async function saveOrder(env, o, req) {
   // Compare the prices in the order with the real site prices (catches edited/fake orders).
   let wrong = 0
   for (const it of items) {
+    if (it.productId.startsWith('combo:')) {
+      const c = (DEALS.combos || []).find((x) => 'combo:' + x.id === it.productId)
+      if (!c) { if (wrong++ < 3) flags.push('Order mein aisa combo hai jo site par nahi'); continue }
+      if (it.unitPrice !== c.price && wrong++ < 3) flags.push(`${c.title}: combo ki qeemat site se match nahi karti (order mein Rs ${it.unitPrice})`)
+      if (it.qty > 20) flags.push(`${c.title}: bohat zyada tadad (${it.qty})`)
+      continue
+    }
     const p = PRODUCTS.find((x) => x.id === it.productId)
     if (!p) { if (wrong++ < 3) flags.push('Order mein aisa product hai jo site par nahi'); continue }
-    const valid = [p.price, p.salePrice, p.flashPrice].filter((v) => typeof v === 'number')
+    const base = [p.price, p.salePrice, p.flashPrice].filter((v) => typeof v === 'number')
+    const pct = tierPct(it.qty)
+    const valid = pct > 0 ? [...base, ...base.map((v) => Math.round(v * (1 - pct / 100)))] : base
     if (!valid.includes(it.unitPrice) && wrong++ < 3) flags.push(`${p.name}: qeemat site se match nahi karti (order mein Rs ${it.unitPrice})`)
     if (it.qty > 20) flags.push(`${p.name}: bohat zyada tadad (${it.qty})`)
   }
@@ -192,7 +203,73 @@ async function getCategories(env) {
   if (!res.ok) throw new Error(`GitHub ${res.status}`)
   return JSON.parse(await res.text())
 }
-async function commit(env, products, images, categories, videos) {
+// ---------- Deals: qty tiers + combos ----------
+const tierList = () => (DEALS.tiersOn ? [...(DEALS.tiers || [])].sort((a, b) => a.qty - b.qty) : [])
+function tierPct(qty) { let pct = 0; for (const t of tierList()) if (qty >= t.qty) pct = t.percent; return pct }
+function effPrice(p) {
+  const flash = p.flashPrice && p.flashEnds && Date.parse(p.flashEnds) > Date.now() && p.flashPrice < p.price
+  return flash ? p.flashPrice : p.salePrice && p.salePrice < p.price ? p.salePrice : p.price
+}
+// A live combo as a product-like object (used for its share page and sitemap).
+function comboLive(c) {
+  if (!c || !c.active || (c.endsAt && Date.parse(c.endsAt) <= Date.now())) return null
+  const ps = []
+  for (const id of c.productIds || []) {
+    const p = PRODUCTS.find((x) => x.id === id)
+    if (!p || p.hidden || p.stock <= 0) return null
+    ps.push(p)
+  }
+  if (ps.length < 2) return null
+  const regular = ps.reduce((n, p) => n + effPrice(p), 0)
+  const names = ps.map((p) => String(p.name).trim())
+  return {
+    id: 'combo:' + c.id, slug: c.slug, name: c.title, price: Math.max(regular, c.price), salePrice: c.price,
+    stock: Math.min(...ps.map((p) => p.stock)), createdAt: c.createdAt || '', images: ps.map((p) => p.images[0]).filter(Boolean),
+    shortDescription: `${ps.length} products ek saath sasta: ${names.join(' + ')}`,
+    description: `Get ${ps.length} products together at one special combo price.\n\nIncluded in this combo:\n${names.map((n) => '• ' + n).join('\n')}`,
+  }
+}
+const liveCombos = () => (DEALS.combos || []).map(comboLive).filter(Boolean)
+async function getDeals(env) {
+  const res = await fetch(`https://api.github.com/repos/${REPO}/contents/${DEALSFILE}?ref=${BRANCH}`, {
+    headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github.raw+json', 'user-agent': 'mughal-treasure-admin' },
+  })
+  if (res.status === 404) return { tiersOn: false, tiers: [], combos: [] }
+  if (!res.ok) throw new Error(`GitHub ${res.status}`)
+  return JSON.parse(await res.text())
+}
+function cleanDeals(d, products) {
+  if (!d || typeof d !== 'object') throw new Error('Bad deals data')
+  const tiers = (Array.isArray(d.tiers) ? d.tiers : []).map((t) => ({ qty: Math.floor(Number(t && t.qty)), percent: Math.floor(Number(t && t.percent)) }))
+  if (tiers.length > 5) throw new Error('Qty deal: zyada se zyada 5 tiers')
+  let lq = 1, lp = 0
+  for (const t of tiers) {
+    if (!(t.qty >= 2 && t.qty <= 50) || !(t.percent >= 1 && t.percent <= 50)) throw new Error('Qty deal: qty 2 se 50 aur discount 1% se 50% ke darmiyan hona chahiye')
+    if (t.qty <= lq || t.percent <= lp) throw new Error('Qty deal: zyada qty par zyada discount hona chahiye')
+    lq = t.qty; lp = t.percent
+  }
+  if (d.tiersOn && !tiers.length) throw new Error('Qty deal on karne ke liye kam az kam ek tier likhein')
+  const combos = Array.isArray(d.combos) ? d.combos : []
+  if (combos.length > 30) throw new Error('Zyada se zyada 30 combos')
+  const ids = new Set(), slugs = new Set(), pslugs = new Set(products.map((p) => p.slug))
+  const out = combos.map((c) => {
+    if (!c || !/^cb-[a-z0-9]{3,12}$/.test(c.id) || !/^[a-z0-9-]{3,70}$/.test(c.slug)) throw new Error('Bad combo data')
+    if (ids.has(c.id) || slugs.has(c.slug) || pslugs.has(c.slug)) throw new Error('Combo duplicate hai')
+    ids.add(c.id); slugs.add(c.slug)
+    const title = String(c.title || '').trim()
+    if (!title || title.length > 80) throw new Error('Combo ka naam 1-80 huroof ka hona chahiye')
+    const productIds = Array.isArray(c.productIds) ? [...new Set(c.productIds.map(String))] : []
+    if (productIds.length < 2 || productIds.length > 4) throw new Error('Combo mein 2 se 4 products hone chahiye')
+    const price = Math.floor(Number(c.price))
+    if (!(price > 0)) throw new Error('Combo ki qeemat sahi likhein')
+    let endsAt = null
+    if (c.endsAt) { if (Number.isNaN(Date.parse(c.endsAt))) throw new Error('Combo ki end date sahi nahi'); endsAt = new Date(c.endsAt).toISOString() }
+    return { id: c.id, slug: c.slug, title, titleUr: String(c.titleUr || '').trim().slice(0, 80), productIds, price, active: !!c.active, endsAt, createdAt: String(c.createdAt || '').slice(0, 10) }
+  })
+  return JSON.stringify({ tiersOn: !!d.tiersOn, tiers, combos: out }, null, 2) + '\n'
+}
+
+async function commit(env, products, images, categories, videos, deals) {
   if (!Array.isArray(products)) throw new Error('products must be a list')
   for (const p of products) {
     if (!p || typeof p.slug !== 'string' || typeof p.name !== 'string' || typeof p.price !== 'number') throw new Error('Bad product data')
@@ -223,6 +300,10 @@ async function commit(env, products, images, categories, videos) {
     for (const p of products) if (!ids.has(p.categoryId)) throw new Error('Kisi product ki category maujood nahi')
     const cb = await gh(env, '/git/blobs', { method: 'POST', body: JSON.stringify({ content: JSON.stringify(categories.map((c) => ({ id: c.id, slug: c.slug, name: c.name.trim(), nameUr: String(c.nameUr || c.name).slice(0, 60), image: c.image })), null, 2) + '\n', encoding: 'utf-8' }) })
     entries.push({ path: CATFILE, mode: '100644', type: 'blob', sha: cb.sha })
+  }
+  if (deals !== undefined) {
+    const db = await gh(env, '/git/blobs', { method: 'POST', body: JSON.stringify({ content: cleanDeals(deals, products), encoding: 'utf-8' }) })
+    entries.push({ path: DEALSFILE, mode: '100644', type: 'blob', sha: db.sha })
   }
   const jsonBlob = await gh(env, '/git/blobs', { method: 'POST', body: JSON.stringify({ content: JSON.stringify(products, null, 2) + '\n', encoding: 'utf-8' }) })
   entries.push({ path: FILE, mode: '100644', type: 'blob', sha: jsonBlob.sha })
@@ -347,6 +428,7 @@ function sitemapXml(origin) {
     const last = /^\d{4}-\d{2}-\d{2}/.test(p.createdAt || '') ? `<lastmod>${p.createdAt.slice(0, 10)}</lastmod>` : ''
     out.push(u('/product/' + encodeURIComponent(p.slug), last + imgs, '0.9'))
   }
+  for (const p of liveCombos()) out.push(u('/product/' + encodeURIComponent(p.slug), '', '0.8'))
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${out.join('\n')}\n</urlset>\n`
 }
 const robotsTxt = (origin) => `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order/\nDisallow: /track\n\nSitemap: ${origin}/sitemap.xml\n`
@@ -362,7 +444,7 @@ function videoLd(p, origin) {
 }
 async function productPage(req, env, url) {
   const slug = decodeURIComponent(url.pathname.split('/')[2] || '')
-  const p = PRODUCTS.find((x) => x.slug === slug && !x.hidden)
+  const p = PRODUCTS.find((x) => x.slug === slug && !x.hidden) || liveCombos().find((x) => x.slug === slug)
   if (!p) return env.ASSETS.fetch(req)
   const shell = await env.ASSETS.fetch(new Request(url.origin + '/'))
   if (!shell.ok) return env.ASSETS.fetch(req)
@@ -548,6 +630,7 @@ export default {
     try {
       if (url.pathname === '/api/products' && req.method === 'GET') return json(await getProducts(env))
       if (url.pathname === '/api/categories' && req.method === 'GET') return json(await getCategories(env))
+      if (url.pathname === '/api/deals' && req.method === 'GET') return json(await getDeals(env))
       if (url.pathname === '/api/stats' && req.method === 'GET') {
         await ensure(env)
         const today = pkDay(), d7 = pkDay(6 * 864e5), d30 = pkDay(29 * 864e5), d14 = pkDay(13 * 864e5)
@@ -658,8 +741,8 @@ export default {
         return json(await describe(env, hasImg ? image : '', typeof hint === 'string' ? hint.slice(0, 80) : '', nm, typeof details === 'string' ? details.trim().slice(0, 600) : ''))
       }
       if (url.pathname === '/api/commit' && req.method === 'POST') {
-        const { products, images, categories, videos } = await req.json()
-        return json({ ok: true, sha: await commit(env, products, images, categories, videos) })
+        const { products, images, categories, videos, deals } = await req.json()
+        return json({ ok: true, sha: await commit(env, products, images, categories, videos, deals) })
       }
       return json({ error: 'Not found' }, 404)
     } catch (e) {

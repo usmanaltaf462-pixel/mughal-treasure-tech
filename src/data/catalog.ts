@@ -1,4 +1,5 @@
 import categoryData from './categories.json'
+import dealData from './deals.json'
 import productData from './products.json'
 /**
  * STUB DATA — storefront catalog fixtures.
@@ -41,6 +42,8 @@ export interface Product {
   featured?: boolean
   isNew?: boolean
   hidden?: boolean
+  /** Set only on a combo deal, which behaves like a product with its own page and price. */
+  combo?: { items: Array<{ id: string; name: string; slug: string }> }
   /** YouTube watch link or an uploaded /vid/xxx.mp4 file. */
   video?: string | null
   createdAt: string
@@ -67,10 +70,14 @@ export function getCategory(id: string) {
 export function getCategoryBySlug(slug: string) {
   return categories.find((c) => c.slug === slug)
 }
-export function getProductBySlug(slug: string) {
-  return products.find((p) => p.slug === slug)
+export function getProductBySlug(slug: string): Product | undefined {
+  return products.find((p) => p.slug === slug) ?? getCombos().find((p) => p.slug === slug)
 }
-export function getProduct(id: string) {
+export function getProduct(id: string): Product | undefined {
+  if (id.startsWith('combo:')) {
+    const c = dealConfig.combos.find((x) => 'combo:' + x.id === id)
+    return (c && comboProduct(c)) || undefined
+  }
   // Includes hidden products so existing carts and orders keep working.
   return allProducts.find((p) => p.id === id)
 }
@@ -89,4 +96,73 @@ export function discountPercent(p: PriceFields) {
 // A recent price drop (last 14 days) that is still in effect.
 export function dropActive(p: Product) {
   return !!p.drop && Date.now() - new Date(p.drop.at).getTime() < 14 * 864e5 && effectivePrice(p) < p.drop.from
+}
+
+// ---------- Deals: "buy more, save more" tiers and combo deals (managed from /admin → Deals) ----------
+export interface DealTier { qty: number; percent: number }
+export interface Combo {
+  id: string
+  slug: string
+  title: string
+  titleUr?: string
+  productIds: Array<string>
+  price: number
+  active: boolean
+  endsAt?: string | null
+  createdAt?: string
+}
+interface DealConfig { tiersOn: boolean; tiers: Array<DealTier>; combos: Array<Combo> }
+const dealConfig = dealData as DealConfig
+
+export const dealTiers: Array<DealTier> = dealConfig.tiersOn ? [...dealConfig.tiers].sort((a, b) => a.qty - b.qty) : []
+/** Discount percent for buying `qty` of the same product (0 when no tier applies). */
+export function tierPercent(qty: number) {
+  let pct = 0
+  for (const t of dealTiers) if (qty >= t.qty) pct = t.percent
+  return pct
+}
+export function nextTier(qty: number) {
+  return dealTiers.find((t) => t.qty > qty) ?? null
+}
+export function tierPrice(unit: number, qty: number) {
+  const pct = tierPercent(qty)
+  return pct > 0 ? Math.round(unit * (1 - pct / 100)) : unit
+}
+
+/** A combo as a product-like item: own page, price, stock and photos, so cart and orders need no special case. */
+export function comboProduct(c: Combo): Product | null {
+  if (!c.active || (c.endsAt && Date.parse(c.endsAt) <= Date.now())) return null
+  const ps: Array<Product> = []
+  for (const id of c.productIds) {
+    const p = allProducts.find((x) => x.id === id)
+    if (!p || p.hidden || p.stock <= 0) return null
+    ps.push(p)
+  }
+  if (ps.length < 2) return null
+  const regular = ps.reduce((sum, p) => sum + effectivePrice(p), 0)
+  const save = regular - c.price
+  const names = ps.map((p) => p.name.trim())
+  return {
+    id: 'combo:' + c.id,
+    slug: c.slug,
+    name: c.title,
+    nameUr: c.titleUr || c.title,
+    categoryId: ps[0].categoryId,
+    images: ps.map((p) => p.images[0]).filter(Boolean),
+    shortDescription: `${ps.length} products ek saath sasta: ${names.join(' + ')}`,
+    description: `Get ${ps.length} products together at one special combo price${save > 0 ? ` and save Rs ${save.toLocaleString('en-PK')} compared with buying them one by one` : ''}.\n\nIncluded in this combo:\n${names.map((n) => '• ' + n).join('\n')}`,
+    highlights: names,
+    price: Math.max(regular, c.price),
+    salePrice: c.price,
+    stock: Math.min(...ps.map((p) => p.stock)),
+    rating: 0,
+    reviews: 0,
+    featured: false,
+    isNew: false,
+    createdAt: c.createdAt || '',
+    combo: { items: ps.map((p) => ({ id: p.id, name: p.name, slug: p.slug })) },
+  }
+}
+export function getCombos(): Array<Product> {
+  return dealConfig.combos.map(comboProduct).filter((p): p is Product => !!p)
 }
