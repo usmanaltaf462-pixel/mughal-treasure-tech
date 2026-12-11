@@ -1,5 +1,35 @@
 [
   {
+    "id": "p-1796990773766",
+    "slug": "emergency-fire-spark-wr2e",
+    "name": "Emergency fire spark",
+    "nameUr": "ایمرجنسی فائر اسپارک",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/emergency-fire-spark-wr2e-1.webp"
+    ],
+    "shortDescription": "Start fire easily anywhere",
+    "description": "The Emergency fire spark is a handy tool for outdoor enthusiasts and campers. It helps in starting a fire quickly and easily.\n\nThis tool generates sparks to ignite fires, making it a useful accessory for camping, hiking, or emergency situations. It can help in lighting fires for cooking, warmth, or signaling for help.\n\nThe Emergency fire spark is a compact and portable tool that is easy to use and carry. It's a great value for anyone who loves the outdoors and wants a reliable way to start a fire. Order now and get it delivered to your doorstep with Cash on Delivery.",
+    "highlights": [
+      "Easy to use",
+      "Portable and compact",
+      "Ideal for camping",
+      "Helps in emergency situations",
+      "Quick fire starting",
+      "Convenient to carry"
+    ],
+    "price": 500,
+    "salePrice": 350,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-11",
+    "video": "/vid/emergency-fire-spark-wr2e.mp4",
+    "og": "/img/og-emergency-fire-spark-wr2e.jpg"
+  },
+  {
     "id": "p-1796609318562",
     "slug": "wireless-earbuds-tws-premium-quality-suci",
     "name": "Wireless Earbuds Tws premium Quality ",
