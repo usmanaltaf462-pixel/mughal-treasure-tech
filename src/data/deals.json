@@ -12,6 +12,21 @@
   ],
   "combos": [
     {
+      "id": "cb-t7glk",
+      "slug": "combo-12-12-special-deal-t7glk",
+      "title": "12.12 special Deal",
+      "titleUr": "",
+      "productIds": [
+        "p-1009",
+        "p-1002"
+      ],
+      "price": 5800,
+      "image": "/img/combo-cb-t7glk-7glk.jpg",
+      "active": true,
+      "endsAt": "2026-12-13T02:42:21.512Z",
+      "createdAt": "2026-12-12"
+    },
+    {
       "id": "cb-7stug",
       "slug": "combo-best-deal-7stug",
       "title": "Best deal",
@@ -21,10 +36,10 @@
         "p-1796314873225"
       ],
       "price": 500,
+      "image": "/img/combo-cb-7stug-tdgl.jpg",
       "active": true,
       "endsAt": null,
-      "createdAt": "2026-12-11",
-      "image": "/img/combo-cb-7stug-tdgl.jpg"
+      "createdAt": "2026-12-11"
     },
     {
       "id": "cb-0w1kz",
@@ -36,10 +51,10 @@
         "p-1795367708993"
       ],
       "price": 900,
+      "image": "/img/combo-cb-0w1kz-o40c.jpg",
       "active": true,
       "endsAt": "2026-12-12T13:29:39.587Z",
-      "createdAt": "2026-12-11",
-      "image": "/img/combo-cb-0w1kz-o40c.jpg"
+      "createdAt": "2026-12-11"
     }
   ]
 }
