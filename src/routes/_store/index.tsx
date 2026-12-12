@@ -1,12 +1,12 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { BadgeCheck, BadgePercent, Banknote, ChevronLeft, ChevronRight, Headphones, Headset, Megaphone, PackageSearch, ToyBrick, Truck, Zap, Tag } from 'lucide-react'
+import { BadgeCheck, BadgePercent, Banknote, ChevronLeft, ChevronRight, ClipboardCheck, Headphones, Headset, Megaphone, MessageCircle, PackageCheck, PackageSearch, ShoppingBag, ToyBrick, Truck, Zap, Tag } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ProductCard } from '@/components/ProductCard'
-import { WhatsAppOffers } from '@/components/WhatsAppOffers'
 import { Countdown } from '@/components/Countdown'
 import { categories, dropActive, flashActive, getCombos, products } from '@/data/catalog'
 import type { Product } from '@/data/catalog'
 import { img } from '@/lib/format'
+import { SITE, waLink } from '@/lib/site'
 
 export const Route = createFileRoute('/_store/')({
   component: Home,
@@ -155,6 +155,39 @@ function WhyShop() {
   )
 }
 
+const STEPS = [
+  { icon: ShoppingBag, title: 'Product chunein', ur: 'پسند کریں', text: 'Photo, qeemat aur video dekh kar apna product cart mein daalein.' },
+  { icon: ClipboardCheck, title: 'Order place karein', ur: 'آرڈر دیں', text: 'Naam, phone aur address likhein. Aap ko order number milta hai, Track page se parcel dekh sakte hain.' },
+  { icon: PackageCheck, title: 'Parcel aane par payment', ur: 'ڈیلیوری پر ادائیگی', text: 'Cash on Delivery: parcel milne par payment karein. 7 din easy return.' },
+]
+
+function HowToOrder() {
+  return (
+    <Panel title="Order Kaise Karein?" ur="آرڈر کیسے کریں">
+      <ol className="grid gap-3 sm:grid-cols-3">
+        {STEPS.map((st, i) => (
+          <li key={st.title} className="flex items-start gap-3 rounded-xl bg-orange-50 p-3 ring-1 ring-orange-100">
+            <span className="relative grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-500 text-white">
+              <st.icon className="h-6 w-6" strokeWidth={1.9} />
+              <span className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-ink text-[11px] font-bold">{i + 1}</span>
+            </span>
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-baseline gap-x-2 font-extrabold text-ink">{st.title}<span className="urdu text-xs font-medium text-brand-600">{st.ur}</span></p>
+              <p className="mt-0.5 text-sm leading-snug text-ink/70">{st.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-3 flex flex-col items-stretch gap-3 rounded-xl bg-ink px-4 py-3 text-white sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm sm:text-base"><span className="font-extrabold text-yellow-300">Jo dikhaya wohi milay ga</span> — pakka wada. Koi sawal ho to seedha poochein.</p>
+        <a href={waLink()} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#25d366] px-5 py-2.5 font-bold text-white shadow hover:brightness-95">
+          <MessageCircle className="h-5 w-5" /> WhatsApp: {SITE.phoneDisplay}
+        </a>
+      </div>
+    </Panel>
+  )
+}
+
 function TodayDeals() {
   return (
     <section className="mx-auto max-w-7xl px-2 sm:px-4">
@@ -295,7 +328,7 @@ function Home() {
 
       <TodayDeals />
 
-      <WhatsAppOffers />
+      <HowToOrder />
     </div>
   )
 }
