@@ -12,6 +12,16 @@ const empty = { name: '', nameUr: '', shortDescription: '', description: '', hig
 
 // ---------- Share card (WhatsApp Status / Facebook post) ----------
 const loadImg = (src: string) => new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src })
+// Meta (Facebook / WhatsApp catalog) accepts only JPEG or PNG, at least 500x500: square white-background JPEG copy of a product's main photo.
+async function metaJpegB64(src: string): Promise<string> {
+  const im = await loadImg(src)
+  const c = document.createElement('canvas'); c.width = 1000; c.height = 1000
+  const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, 1000, 1000)
+  const k = 1000 / Math.max(im.naturalWidth, im.naturalHeight); const w = im.naturalWidth * k; const h = im.naturalHeight * k
+  x.drawImage(im, (1000 - w) / 2, (1000 - h) / 2, w, h)
+  return c.toDataURL('image/jpeg', 0.88).split(',')[1]
+}
+const metaImageName = (slug: string) => `meta-${slug.slice(0, 55).replace(/-+$/, '')}-${Date.now().toString(36).slice(-4)}`
 function flashOn(p: P) { return !!p.flashPrice && !!p.flashEnds && new Date(p.flashEnds).getTime() > Date.now() }
 function curPrice(p: P): number {
   if (flashOn(p) && Number(p.flashPrice) < Number(p.price)) return Number(p.flashPrice)
@@ -479,6 +489,7 @@ function Admin() {
       ...(video ? { video } : {}),
     }
     try { const ob = await makeOgCard(p, imgs[0]); images[`public/img/og-${slug}.jpg`] = await blobToB64(ob); p.og = `/img/og-${slug}.jpg` } catch { /* link preview picture is optional */ }
+    try { const mp = `/img/${metaImageName(slug)}.jpg`; images['public' + mp] = await metaJpegB64(imgs[0]); p.metaImage = mp } catch { /* WhatsApp catalog picture is optional */ }
     commit([p, ...(products || [])], images, 'Publish ho gaya! 1-2 minute mein site par nazar aayega.', undefined, videos).then((ok) => {
       if (ok) { setImgs([]); setF(empty); setPrice(''); setSale(''); setFeat(true); setDetails(''); setVidUrl(''); setVidFile(null) }
     })
@@ -643,6 +654,9 @@ function Admin() {
     if (video) next.video = video; else delete next.video
     next.drop = eff(next) === eff(p) ? (p.drop ?? null) : eff(next) < eff(p) ? { from: eff(p), at: new Date().toISOString() } : null
     try { const ob = await makeOgCard(next, eNew[0] || next.images[0]); images[`public/img/og-${p.slug}.jpg`] = await blobToB64(ob); next.og = `/img/og-${p.slug}.jpg` } catch { /* link preview picture is optional */ }
+    if (!p.metaImage || next.images[0] !== p.images[0]) {
+      try { const mp = `/img/${metaImageName(p.slug)}.jpg`; images['public' + mp] = await metaJpegB64(eKeep.length ? eKeep[0] : eNew[0]); next.metaImage = mp } catch { /* WhatsApp catalog picture is optional */ }
+    }
     const ok = await commit((products || []).map((x) => (x.id === p.id ? next : x)), images, 'Product update ho gaya (1-2 minute mein site par). Qeemat kam ki ho to "Price Drop" mein bhi nazar aayega.', undefined, videos)
     if (ok) setEditing(null)
   }

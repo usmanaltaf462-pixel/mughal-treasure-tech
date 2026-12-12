@@ -277,6 +277,7 @@ async function commit(env, products, images, categories, videos, deals) {
   for (const p of products) {
     if (!p || typeof p.slug !== 'string' || typeof p.name !== 'string' || typeof p.price !== 'number') throw new Error('Bad product data')
     if (p.video != null && p.video !== '' && !VID_URL.test(String(p.video))) throw new Error('Video link sahi nahi')
+    if (p.metaImage != null && p.metaImage !== '' && !/^\/img\/meta-[a-z0-9-]{1,80}\.jpg$/.test(String(p.metaImage))) throw new Error('Catalog picture ka path sahi nahi')
     if (typeof p.description === 'string' && p.description.length > 4000) throw new Error('Description bohat lambi hai')
   }
   const entries = []
@@ -420,6 +421,32 @@ async function describe(env, dataUrl, hint, name, details) {
 
 const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 // Product links get their own title, description and picture, so WhatsApp / Facebook show a product card that opens the product when tapped.
+// ---------- Meta (Facebook / WhatsApp Business) catalog feed: always matches the live website ----------
+const csvCell = (v) => { const t = String(v ?? '').replace(/\r/g, ''); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t }
+// Meta dislikes ALL-CAPS titles: "A6S TWS EARBUDS" becomes "A6S TWS Earbuds" (short words such as TWS/USB stay as they are).
+const metaTitle = (t) => {
+  const s = String(t || '').replace(/\s+/g, ' ').trim()
+  const letters = s.replace(/[^A-Za-z]/g, '')
+  if (letters.length < 4 || letters !== letters.toUpperCase()) return s.slice(0, 150)
+  return s.replace(/[A-Za-z0-9]+/g, (w) => (w.length <= 3 ? w : w[0] + w.slice(1).toLowerCase())).slice(0, 150)
+}
+function metaCatalogCsv(origin) {
+  const abs = (u) => (/^https?:\/\//.test(u) ? u : origin + u)
+  const money = (n) => `${Number(n).toFixed(2)} PKR`
+  const rows = [['id', 'title', 'description', 'availability', 'condition', 'price', 'sale_price', 'link', 'image_link', 'brand', 'inventory']]
+  const add = (id, p, image) => {
+    const sale = p.salePrice && p.salePrice < p.price ? p.salePrice : null
+    const live = id.startsWith('combo-') ? sale : (effPrice(p) < p.price ? effPrice(p) : null)
+    rows.push([
+      id, metaTitle(p.name), String(p.description || p.shortDescription || p.name).slice(0, 4000), p.stock > 0 ? 'in stock' : 'out of stock', 'new',
+      money(p.price), live ? money(live) : '', `${origin}/product/${encodeURIComponent(p.slug)}`, image ? abs(image) : '', 'Mughal Treasure Tech', Math.max(0, p.stock | 0),
+    ])
+  }
+  for (const p of PRODUCTS) if (!p.hidden) add(p.id, p, p.metaImage || (p.images && p.images[0]))
+  for (const c of liveCombos()) add('combo-' + c.id.replace(/^combo:/, ''), c, c.images[0])
+  return rows.map((r) => r.map(csvCell).join(',')).join('\n') + '\n'
+}
+
 // ---------- SEO: sitemap.xml and robots.txt (always up to date with products and categories) ----------
 function sitemapXml(origin) {
   const pages = ['/', '/shop', '/faq', '/about', '/contact', '/shipping-returns', '/privacy']
@@ -505,6 +532,7 @@ export default {
       try { return await productPage(req, env, url) } catch (e) { return env.ASSETS.fetch(req) }
     }
     if (url.pathname === '/sitemap.xml' && req.method === 'GET') return new Response(sitemapXml(url.origin), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
+    if (url.pathname === '/meta-catalog.csv' && req.method === 'GET') return new Response(metaCatalogCsv(url.origin), { headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'public, max-age=900' } })
     if (url.pathname === '/robots.txt' && req.method === 'GET') return new Response(robotsTxt(url.origin), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
     if (req.method !== 'GET') {
