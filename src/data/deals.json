@@ -23,7 +23,8 @@
       "price": 500,
       "active": true,
       "endsAt": null,
-      "createdAt": "2026-12-11"
+      "createdAt": "2026-12-11",
+      "image": "/img/combo-cb-7stug-tdgl.jpg"
     },
     {
       "id": "cb-0w1kz",
@@ -37,7 +38,8 @@
       "price": 900,
       "active": true,
       "endsAt": "2026-12-12T13:29:39.587Z",
-      "createdAt": "2026-12-11"
+      "createdAt": "2026-12-11",
+      "image": "/img/combo-cb-0w1kz-o40c.jpg"
     }
   ]
 }
