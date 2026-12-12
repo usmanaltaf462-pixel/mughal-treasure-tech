@@ -1,5 +1,37 @@
 [
   {
+    "id": "p-1797086988297",
+    "slug": "smart-face-earbuds-transparent-touch-case-6yo8",
+    "name": "Smart Face Earbuds: Transparent Touch Case",
+    "nameUr": "سمارٹ فیس ایئربڈز",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/smart-face-earbuds-transparent-touch-case-6yo8-1.webp",
+      "/img/smart-face-earbuds-transparent-touch-case-6yo8-2.webp",
+      "/img/smart-face-earbuds-transparent-touch-case-6yo8-3.webp"
+    ],
+    "shortDescription": "Hi-Fi sound earbuds",
+    "description": "These earbuds are perfect for music lovers and those who want a seamless listening experience. They are designed to provide high-quality sound with comfortable wear.\n\nThe earbuds come with a transparent touch case, Hi-Fi sound, and active noise cancellation, making them ideal for daily use. The AI real-time translation feature is also a great addition, allowing users to communicate easily.\n\nWith their compact size and comfortable silicone ear tips, these earbuds are a great buy for anyone looking for a stylish and functional accessory. Order now and enjoy the perfect blend of style, comfort, and sound quality with Cash on Delivery.",
+    "highlights": [
+      "Transparent touch charging case",
+      "Hi-Fi sound quality",
+      "Active noise cancellation",
+      "AI real-time translation",
+      "Comfortable silicone ear tips",
+      "Compact size"
+    ],
+    "price": 2600,
+    "salePrice": 2250,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-12",
+    "video": "/vid/smart-face-earbuds-transparent-touch-case-6yo8.mp4",
+    "og": "/img/og-smart-face-earbuds-transparent-touch-case-6yo8.jpg"
+  },
+  {
     "id": "p-1796990773766",
     "slug": "emergency-fire-spark-wr2e",
     "name": "Emergency fire spark",
