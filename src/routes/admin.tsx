@@ -157,8 +157,8 @@ async function makeComboPoster(s: ComboSpec, fmt: Fmt): Promise<Blob> {
   x.textAlign = 'left'; x.fillStyle = '#b91c1c'; rr(x, 60, by0, 250, 56, 28); x.fill()
   x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 30px ${FONT}`; x.fillText('ORDER NOW', 185, by0 + 29)
   x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.fillStyle = '#7f1d1d'; x.font = `900 56px ${FONT}`; x.fillText(SITE.phoneDisplay, 60, by0 + 120)
-  x.font = `700 24px ${FONT}`; x.fillText(location.host, 60, by0 + 160)
-  x.font = `800 26px ${FONT}`; x.fillText('Cash on Delivery • All Pakistan', 60, by0 + 198)
+  x.font = `900 30px ${FONT}`; x.fillText('Jo dikhaya wohi milay ga', 60, by0 + 166)
+  x.font = `800 26px ${FONT}`; x.fillText('7-Day Easy Return  •  Cash on Delivery', 60, by0 + 204)
   const bx = W - 360; const bhh = 180
   x.fillStyle = '#991b1b'; rr(x, bx, by0, 330, bhh, 28); x.fill()
   x.textAlign = 'center'; x.fillStyle = '#fbbf24'; x.font = `800 30px ${FONT}`; x.fillText('ONLY', bx + 165, by0 + 42)
@@ -176,7 +176,7 @@ function makeCaption(p: P) {
     `🔥 ${p.name}`, p.shortDescription ? `✨ ${p.shortDescription}` : '',
     `💰 Price: ${money(price)}${old ? ` (pehle ${money(old)})` : ''}`,
     ...(flashOn(p) ? ['⚡ FLASH SALE — sirf kuch der ke liye, jaldi karein!'] : []),
-    '✅ Cash on Delivery — poore Pakistan mein', '🚚 Delivery 2–5 working days',
+    '✅ Jo dikhaya wohi milay ga', '🔁 7-Day Easy Return', '✅ Cash on Delivery — poore Pakistan mein', '🚚 Delivery 2–5 working days',
     `📲 Order karein WhatsApp par: ${SITE.phoneDisplay}`, `🛒 ${location.origin}/product/${p.slug}`,
   ].filter(Boolean).join('\n')
 }
@@ -506,7 +506,7 @@ function Admin() {
     setMsg('Is browser mein direct share nahi hota: image download ho gayi aur caption copy ho gaya. WhatsApp ya Facebook mein jaa kar image lagayein aur caption paste karein.')
   }
   const shareUrl = () => location.origin + '/product/' + shareFor?.slug
-  const shortText = () => { const pr = shareFor ? curPrice(shareFor) : 0; return `🔥 ${shareFor?.name} — ${money(pr)}\n✅ Cash on Delivery all over Pakistan` }
+  const shortText = () => { const pr = shareFor ? curPrice(shareFor) : 0; return `🔥 ${shareFor?.name} — ${money(pr)}\n✅ Jo dikhaya wohi milay ga • 7-Day Easy Return\n✅ Cash on Delivery all over Pakistan` }
   const shareLink = async () => {
     const nav = navigator as any
     if (nav.share) { try { await nav.share({ title: shareFor?.name, text: shortText(), url: shareUrl() }); return } catch (e: any) { if (e?.name === 'AbortError') return } }
@@ -587,7 +587,7 @@ function Admin() {
     setCaption([
       `🎁 ${c.title} — COMBO DEAL`, `✅ ${comboSpec(c).names.join(' + ')}`,
       `💰 Sirf ${money(c.price)} (alag alag ${money(comboRegular(c.productIds))})`, ...(c.endsAt ? ['⏳ Limited time offer — jaldi karein!'] : []),
-      '✅ Cash on Delivery — poore Pakistan mein', `📲 Order karein WhatsApp par: ${SITE.phoneDisplay}`, `🛒 ${location.origin}/product/${c.slug}`,
+      '✅ Jo dikhaya wohi milay ga', '🔁 7-Day Easy Return', '✅ Cash on Delivery — poore Pakistan mein', `📲 Order karein WhatsApp par: ${SITE.phoneDisplay}`, `🛒 ${location.origin}/product/${c.slug}`,
     ].join('\n'))
     setShareFor({ name: c.title, slug: c.slug, price: c.price, _poster: comboSpec(c) })
   }
