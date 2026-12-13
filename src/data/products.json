@@ -1,5 +1,38 @@
 [
   {
+    "id": "p-1797172894690",
+    "slug": "fingerless-fur-gloves-c8gx",
+    "name": "Fingerless Fur Gloves",
+    "nameUr": "Fingerless Fur Gloves",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/fingerless-fur-gloves-c8gx-1.webp",
+      "/img/fingerless-fur-gloves-c8gx-2.webp",
+      "/img/fingerless-fur-gloves-c8gx-3.webp",
+      "/img/fingerless-fur-gloves-c8gx-4.webp"
+    ],
+    "shortDescription": "Stay warm and stylish with these fingerless fur gloves",
+    "description": "These fingerless fur gloves are designed to keep your hands warm and stylish during the colder months. They are perfect for anyone who wants to stay cozy and comfortable while still being able to use their fingers.\n\nThe gloves are made of a soft and fuzzy material that is gentle on the skin and provides excellent insulation against the cold. They have a ribbed cuff that fits snugly around the wrist, keeping the cold air out and the warmth in. The fingerless design allows you to use your fingers while keeping your hands warm, making them ideal for activities such as typing, texting, or playing musical instruments.\n\nThese gloves are a great value for the price, offering both style and functionality. They are also easy to care for, simply machine wash and dry. Whether you're looking for a gift or just want to treat yourself, these fingerless fur gloves are a great choice. Order now with Cash on Delivery.",
+    "highlights": [
+      "Soft and fuzzy material",
+      "Fingerless design",
+      "Ribbed cuff",
+      "Machine washable",
+      "Easy to care for",
+      "Great value for the price"
+    ],
+    "price": 428,
+    "salePrice": 400,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-13",
+    "og": "/img/og-fingerless-fur-gloves-c8gx.jpg",
+    "metaImage": "/img/meta-fingerless-fur-gloves-c8gx-cevg.jpg"
+  },
+  {
     "id": "p-1797172251724",
     "slug": "32-in-1-screwdriver-ygcr",
     "name": "32 In 1 Screwdriver",
