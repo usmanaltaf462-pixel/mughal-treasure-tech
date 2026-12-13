@@ -114,8 +114,115 @@ async function makeOgCard(p: P, photoSrc: string): Promise<Blob> {
 }
 
 // ---------- Combo poster (one picture with all the products, like a restaurant deal poster) ----------
-type ComboSpec = { title: string; names: string[]; imgs: string[]; price: number; regular: number; limited: boolean }
+type ComboSpec = { title: string; names: string[]; imgs: string[]; price: number; regular: number; limited: boolean; look?: 'red' | 'clean' }
+
+// ---------- "Clean" combo poster: big products together on a white background (premium brand-ad look) ----------
+function spacedText(x: CanvasRenderingContext2D, text: string, cx: number, y: number, gap: number) {
+  const chars = Array.from(text); const ws = chars.map((ch) => x.measureText(ch).width)
+  let px = cx - (ws.reduce((a, b) => a + b, 0) + gap * (chars.length - 1)) / 2; const al = x.textAlign; x.textAlign = 'left'
+  chars.forEach((ch, i) => { x.fillText(ch, px, y); px += ws[i] + gap }); x.textAlign = al
+}
+function crescent(x: CanvasRenderingContext2D, x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, w: number, color: string) {
+  x.beginPath(); x.moveTo(x0, y0); x.quadraticCurveTo(cx, cy, x1, y1); x.quadraticCurveTo(cx + w, cy + w * 0.7, x0, y0); x.closePath(); x.fillStyle = color; x.fill()
+}
+/** Photos with a (near) white background get a real transparent background so they float on the poster; others become framed cards. */
+async function prepPhoto(src: string) {
+  const im = await loadImg(src); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight
+  const g = c.getContext('2d')!; g.drawImage(im, 0, 0)
+  const W = c.width; const H = c.height; const b = Math.max(4, Math.round(Math.min(W, H) * 0.03))
+  const corner = (x0: number, y0: number) => { const d = g.getImageData(x0, y0, b, b).data; let t = 0; for (let i = 0; i < d.length; i += 4) t += Math.min(d[i], d[i + 1], d[i + 2]); return t / (d.length / 4) }
+  const white = [corner(0, 0), corner(W - b, 0), corner(0, H - b), corner(W - b, H - b)].every((v) => v >= 228)
+  if (white) {
+    const id = g.getImageData(0, 0, W, H); const d = id.data; const N = W * H; const bgm = new Uint8Array(N); const stack: number[] = []
+    const push = (p: number) => { if (!bgm[p] && Math.min(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]) >= 228) { bgm[p] = 1; stack.push(p) } }
+    for (let xx = 0; xx < W; xx++) { push(xx); push((H - 1) * W + xx) }
+    for (let yy = 0; yy < H; yy++) { push(yy * W); push(yy * W + W - 1) }
+    while (stack.length) { const p = stack.pop() as number; const xx = p % W; if (xx > 0) push(p - 1); if (xx < W - 1) push(p + 1); if (p >= W) push(p - W); if (p < N - W) push(p + W) }
+    for (let p = 0; p < N; p++) {
+      if (bgm[p]) { d[p * 4 + 3] = 0; continue }
+      const xx = p % W
+      if ((xx > 0 && bgm[p - 1]) || (xx < W - 1 && bgm[p + 1]) || (p >= W && bgm[p - W]) || (p < N - W && bgm[p + W])) { if (Math.min(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]) > 190) d[p * 4 + 3] = 110 }
+    }
+    g.putImageData(id, 0, 0)
+  }
+  return { c, white }
+}
+async function makeComboClean(s: ComboSpec, fmt: Fmt): Promise<Blob> {
+  const story = fmt === 'story'; const W = 1080; const H = story ? 1920 : 1080
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H
+  const x = cv.getContext('2d')!; const FONT = 'Arial, Helvetica, sans-serif'; const NAVY = '#14213d'; const ORANGE = '#f97316'
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H)
+  // brand-colour swooshes (decoration)
+  const sy = story ? 120 : 70
+  crescent(x, -20, sy + 10, 90, sy - 70, 250, sy + 20, -55, ORANGE); crescent(x, 10, sy + 70, 100, sy - 5, 215, sy + 70, -35, '#b0124a')
+  crescent(x, W + 20, sy + 10, W - 90, sy - 70, W - 250, sy + 20, 55, '#b0124a'); crescent(x, W - 10, sy + 70, W - 100, sy - 5, W - 215, sy + 70, 35, '#fbbf24')
+  // header
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic'
+  x.fillStyle = NAVY; x.font = `800 ${story ? 34 : 26}px ${FONT}`; spacedText(x, 'MUGHAL TREASURE TECH', W / 2, story ? 120 : 62, 6)
+  x.fillStyle = ORANGE; x.font = `900 ${story ? 38 : 30}px ${FONT}`; spacedText(x, 'SPECIAL COMBO DEAL', W / 2, story ? 190 : 116, 8)
+  let fs = story ? 104 : 84; let lines: string[] = []
+  for (; fs >= 44; fs -= 6) { x.font = `900 ${fs}px ${FONT}`; lines = wrapText(x, s.title.toUpperCase(), W - 140, 9); if (lines.length <= 2 && lines.every((l) => x.measureText(l).width <= W - 140)) break }
+  x.fillStyle = NAVY; lines.slice(0, 2).forEach((ln, i) => x.fillText(ln, W / 2, (story ? 320 : 205) + i * fs * 1.04))
+  // product cluster
+  const n = Math.min(4, s.imgs.length); const photos = await Promise.all(s.imgs.slice(0, n).map((u) => prepPhoto(u).catch(() => null)))
+  type Slot = [number, number, number, number]  // cx, cy, box, draw order
+  let slots: Slot[]
+  if (!story) slots = n === 2 ? [[330, 565, 470, 0], [750, 545, 470, 1]] : n === 3 ? [[205, 590, 400, 0], [875, 590, 400, 1], [540, 555, 500, 2]] : [[175, 565, 330, 0], [425, 545, 330, 1], [675, 565, 330, 2], [925, 545, 330, 3]]
+  else slots = n === 2 ? [[500, 830, 640, 0], [580, 1340, 640, 1]] : n === 3 ? [[300, 1290, 480, 0], [780, 1290, 480, 1], [540, 790, 560, 2]] : [[300, 800, 480, 0], [780, 800, 480, 1], [300, 1300, 480, 2], [780, 1300, 480, 3]]
+  const order = slots.map((sl, i) => ({ sl, i })).sort((a, b) => a.sl[3] - b.sl[3])
+  for (const { sl, i } of order) {
+    const ph = photos[i]; if (!ph) continue
+    const [cx, cy, box] = sl; x.save(); x.translate(cx, cy)
+    if (ph.white) {
+      x.save(); x.translate(0, box * 0.41); x.scale(1, 0.13); const sg = x.createRadialGradient(0, 0, 2, 0, 0, box * 0.42); sg.addColorStop(0, 'rgba(20,33,61,0.30)'); sg.addColorStop(1, 'rgba(20,33,61,0)'); x.fillStyle = sg; x.beginPath(); x.arc(0, 0, box * 0.42, 0, Math.PI * 2); x.fill(); x.restore()
+      const k = box / Math.max(ph.c.width, ph.c.height); const w = ph.c.width * k; const h = ph.c.height * k; x.drawImage(ph.c, -w / 2, -h / 2 - box * 0.02, w, h)
+    } else {
+      x.rotate(i % 2 ? 0.045 : -0.045); const bx = box * 0.9
+      x.shadowColor = 'rgba(20,33,61,0.35)'; x.shadowBlur = 36; x.shadowOffsetY = 14; x.fillStyle = '#fff'; rr(x, -bx / 2, -bx / 2, bx, bx, 40); x.fill(); x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0
+      x.beginPath(); rr(x, -bx / 2 + 10, -bx / 2 + 10, bx - 20, bx - 20, 32); x.clip()
+      const k = Math.max((bx - 20) / ph.c.width, (bx - 20) / ph.c.height); const w = ph.c.width * k; const h = ph.c.height * k; x.drawImage(ph.c, -w / 2, -h / 2, w, h)
+    }
+    x.restore()
+  }
+  // SAVE sticker
+  const save = s.regular - s.price
+  if (save > 0) {
+    const sr = story ? 105 : 88; const sx = W - 135; const sy2 = story ? 560 : 395
+    x.save(); x.translate(sx, sy2); x.rotate(-0.2); x.beginPath(); x.arc(0, 0, sr, 0, Math.PI * 2); x.fillStyle = ORANGE; x.fill(); x.lineWidth = 7; x.strokeStyle = '#fff'; x.stroke()
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `900 ${story ? 34 : 28}px ${FONT}`; x.fillText('SAVE', 0, -sr * 0.1)
+    let sf = story ? 44 : 36; x.font = `900 ${sf}px ${FONT}`; const st = 'Rs ' + save.toLocaleString('en-PK'); while (x.measureText(st).width > sr * 1.6 && sf > 20) { sf -= 2; x.font = `900 ${sf}px ${FONT}` }
+    x.fillText(st, 0, sr * 0.4); x.restore()
+  }
+  // names under the cluster
+  x.textAlign = 'center'; x.fillStyle = '#5b6478'; x.font = `700 ${story ? 30 : 26}px ${FONT}`
+  const nl = wrapText(x, s.names.slice(0, n).join('  +  '), W - 120, 2); const ny = story ? 1594 : 828
+  nl.forEach((ln, i) => x.fillText(ln, W / 2, ny + i * (story ? 36 : 32)))
+  // price pill + order block
+  const rowY = story ? 1668 : 872; const rowH = story ? 118 : 108
+  const pg = x.createLinearGradient(50, rowY, 560, rowY); pg.addColorStop(0, '#f97316'); pg.addColorStop(1, '#ea580c'); x.fillStyle = pg; rr(x, 50, rowY, 510, rowH, rowH / 2); x.fill()
+  x.textAlign = 'left'; x.fillStyle = '#ffe9d2'; x.font = `800 24px ${FONT}`; x.fillText('ONLY', 92, rowY + 32)
+  x.fillStyle = '#fff'; const pf = story ? 72 : 64; x.font = `900 ${pf}px ${FONT}`; const pt = 'Rs ' + s.price.toLocaleString('en-PK'); x.fillText(pt, 92, rowY + rowH - 16)
+  if (save > 0) {
+    const old = 'Rs ' + s.regular.toLocaleString('en-PK'); x.font = `700 26px ${FONT}`; const ow = x.measureText(old).width; const pw = (() => { x.font = `900 ${pf}px ${FONT}`; return x.measureText(pt).width })()
+    if (92 + pw + 16 < 530 - ow) { x.font = `700 26px ${FONT}`; x.fillStyle = '#ffe9d2'; x.textAlign = 'right'; x.fillText(old, 530, rowY + rowH - 26); x.fillRect(530 - ow, rowY + rowH - 35, ow, 3); x.textAlign = 'left' }
+  }
+  x.fillStyle = NAVY; rr(x, 590, rowY, 440, rowH, rowH / 2); x.fill()
+  x.textAlign = 'center'; x.fillStyle = '#fbbf24'; x.font = `900 24px ${FONT}`; spacedText(x, s.limited ? 'LIMITED OFFER - ORDER NOW' : 'ORDER NOW', 810, rowY + 36, 2)
+  x.fillStyle = '#fff'; x.font = `900 ${story ? 54 : 50}px ${FONT}`; x.fillText(SITE.phoneDisplay, 810, rowY + rowH - 22)
+  // trust box
+  const ty = rowY + rowH + 22; const th = 58
+  x.fillStyle = '#fff'; rr(x, 50, ty, 980, th, 18); x.fill(); x.lineWidth = 2; x.strokeStyle = '#d7dbe6'; x.stroke()
+  const items = ['Jo dikhaya wohi milay ga', '7-Day Easy Return', 'Cash on Delivery']; x.font = `800 22px ${FONT}`
+  items.forEach((t, i) => {
+    const cx = 50 + 980 * ((i * 2 + 1) / 6); const tw = x.measureText(t).width; const total = 32 + tw; const left = cx - total / 2
+    x.beginPath(); x.arc(left + 13, ty + th / 2, 13, 0, Math.PI * 2); x.fillStyle = ORANGE; x.fill()
+    x.beginPath(); x.moveTo(left + 7, ty + th / 2); x.lineTo(left + 12, ty + th / 2 + 5); x.lineTo(left + 20, ty + th / 2 - 5); x.lineWidth = 3.5; x.strokeStyle = '#fff'; x.lineCap = 'round'; x.lineJoin = 'round'; x.stroke()
+    x.fillStyle = NAVY; x.textAlign = 'left'; x.fillText(t, left + 32, ty + th / 2 + 8)
+  })
+  return await new Promise<Blob>((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('Image nahi bani'))), 'image/jpeg', 0.92))
+}
 async function makeComboPoster(s: ComboSpec, fmt: Fmt): Promise<Blob> {
+  if (s.look === 'clean') return makeComboClean(s, fmt)
   const story = fmt === 'story'; const W = 1080, H = story ? 1920 : 1080
   const c = document.createElement('canvas'); c.width = W; c.height = H
   const x = c.getContext('2d')!; const FONT = 'Arial, Helvetica, sans-serif'
@@ -302,6 +409,7 @@ function Admin() {
   const [cbSel, setCbSel] = useState<string[]>([])
   const [cbPrice, setCbPrice] = useState('')
   const [cbHours, setCbHours] = useState('')
+  const [cbLook, setCbLook] = useState<'red' | 'clean'>('clean')
   const [vidUrl, setVidUrl] = useState('')
   const [vidFile, setVidFile] = useState<VFile>(null)
   const [editing, setEditing] = useState<P | null>(null)
@@ -566,7 +674,7 @@ function Admin() {
   }
   const comboSpec = (c: P): ComboSpec => {
     const ps = c.productIds.map((id: string) => (products || []).find((x) => x.id === id)).filter(Boolean) as P[]
-    return { title: c.title, names: ps.map((x) => String(x.name).trim()), imgs: ps.map((x) => x.images[0]), price: Number(c.price), regular: comboRegular(c.productIds), limited: !!c.endsAt }
+    return { title: c.title, names: ps.map((x) => String(x.name).trim()), imgs: ps.map((x) => x.images[0]), price: Number(c.price), regular: comboRegular(c.productIds), limited: !!c.endsAt, look: c.look === 'clean' ? 'clean' : 'red' }
   }
   // Square picture that the site shows on the combo card / page / link preview.
   const comboPhoto = async (c: P, images: Record<string, string>) => {
@@ -582,17 +690,17 @@ function Admin() {
     if (hrs < 0) return setMsg('❌ Ghante sahi likhein.')
     const base = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'deal'
     const suffix = Date.now().toString(36).slice(-5)
-    const c: P = { id: 'cb-' + suffix, slug: `combo-${base}-${suffix}`, title, titleUr: cbUr.trim(), productIds: cbSel, price, active: true, endsAt: hrs > 0 ? new Date(Date.now() + hrs * 3600e3).toISOString() : null, createdAt: new Date().toISOString().slice(0, 10) }
+    const c: P = { id: 'cb-' + suffix, slug: `combo-${base}-${suffix}`, title, titleUr: cbUr.trim(), productIds: cbSel, price, look: cbLook, active: true, endsAt: hrs > 0 ? new Date(Date.now() + hrs * 3600e3).toISOString() : null, createdAt: new Date().toISOString().slice(0, 10) }
     const images: Record<string, string> = {}
     try { c.image = await comboPhoto(c, images) } catch { /* the site falls back to the product photos */ }
     saveDeals({ ...(deals || { tiersOn: false, tiers: [] }), combos: [c, ...((deals && deals.combos) || [])] }, 'Combo ban gaya (1-2 minute mein home page par nazar aayega).', images)
     setCbTitle(''); setCbUr(''); setCbSel([]); setCbPrice(''); setCbHours('')
   }
-  const refreshPhoto = async (c: P, price?: number) => {
-    const next: P = { ...c, ...(price ? { price } : {}) }
+  const refreshPhoto = async (c: P, price?: number, look?: 'red' | 'clean') => {
+    const next: P = { ...c, ...(price ? { price } : {}), ...(look ? { look } : {}) }
     const images: Record<string, string> = {}
     try { next.image = await comboPhoto(next, images) } catch { return setMsg('❌ Combo ki picture nahi ban saki.') }
-    setCombos((deals?.combos || []).map((x: P) => (x.id === c.id ? next : x)), price ? 'Combo ki qeemat badal gayi (1-2 minute mein).' : 'Combo ki picture nayi ban gayi (1-2 minute mein).', images)
+    setCombos((deals?.combos || []).map((x: P) => (x.id === c.id ? next : x)), price ? 'Combo ki qeemat badal gayi (1-2 minute mein).' : look ? 'Combo ka style badal gaya (1-2 minute mein).' : 'Combo ki picture nayi ban gayi (1-2 minute mein).', images)
   }
   const shareCombo = (c: P) => {
     setCaption([
@@ -892,6 +1000,10 @@ function Admin() {
                   <input className={inp} inputMode="numeric" placeholder="Combo qeemat (Rs)" value={cbPrice} onChange={(e) => setCbPrice(e.target.value)} />
                   <input className={inp} inputMode="numeric" placeholder="Kitne ghante? (khali = hamesha)" value={cbHours} onChange={(e) => setCbHours(e.target.value)} />
                 </div>
+                <div className="grid grid-cols-2 gap-2 text-sm font-semibold">
+                  <button type="button" className={'rounded-xl border px-3 py-2 ' + (cbLook === 'clean' ? 'border-brand-500 bg-orange-50 text-brand-600' : 'border-black/10 text-black/60')} onClick={() => setCbLook('clean')}>Clean (safed, premium)</button>
+                  <button type="button" className={'rounded-xl border px-3 py-2 ' + (cbLook === 'red' ? 'border-brand-500 bg-orange-50 text-brand-600' : 'border-black/10 text-black/60')} onClick={() => setCbLook('red')}>Red deal poster</button>
+                </div>
                 <button className={btn + ' w-full'} disabled={busy || !deals} onClick={addCombo}>Combo banayen</button>
               </div>
 
@@ -907,6 +1019,7 @@ function Admin() {
                       <button className="font-semibold text-[#128c4a]" disabled={busy} onClick={() => shareCombo(c)}>Share / Status</button>
                       <button className="font-semibold text-green-700" onClick={() => copyCombo(c)}>Link copy</button>
                       <button className="font-semibold text-black/60" disabled={busy} onClick={() => refreshPhoto(c)}>Photo dobara</button>
+                      <button className="font-semibold text-purple-700" disabled={busy} onClick={() => refreshPhoto(c, undefined, c.look === 'clean' ? 'red' : 'clean')}>Style: {c.look === 'clean' ? 'Clean' : 'Red'} → {c.look === 'clean' ? 'Red' : 'Clean'}</button>
                       <button className="font-semibold text-brand-600" disabled={busy} onClick={() => priceCombo(c)}>Qeemat</button>
                       <button className="font-semibold text-black/60" disabled={busy} onClick={() => toggleCombo(c)}>{c.active ? 'Pause' : 'Chalu karein'}</button>
                       <button className="font-semibold text-red-600" disabled={busy} onClick={() => delCombo(c)}>Delete</button>

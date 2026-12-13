@@ -21,10 +21,11 @@
         "p-1002"
       ],
       "price": 5800,
-      "image": "/img/combo-cb-t7glk-ouqt.jpg",
+      "image": "/img/combo-cb-t7glk-smzc.jpg",
       "active": true,
       "endsAt": "2026-12-13T02:42:21.512Z",
-      "createdAt": "2026-12-12"
+      "createdAt": "2026-12-12",
+      "look": "clean"
     },
     {
       "id": "cb-7stug",
@@ -36,10 +37,11 @@
         "p-1796314873225"
       ],
       "price": 500,
-      "image": "/img/combo-cb-7stug-3k0m.jpg",
+      "image": "/img/combo-cb-7stug-ohrh.jpg",
       "active": true,
       "endsAt": null,
-      "createdAt": "2026-12-11"
+      "createdAt": "2026-12-11",
+      "look": "clean"
     },
     {
       "id": "cb-0w1kz",
@@ -51,10 +53,11 @@
         "p-1795367708993"
       ],
       "price": 900,
-      "image": "/img/combo-cb-0w1kz-mtav.jpg",
+      "image": "/img/combo-cb-0w1kz-d1r0.jpg",
       "active": true,
       "endsAt": "2026-12-12T13:29:39.587Z",
-      "createdAt": "2026-12-11"
+      "createdAt": "2026-12-11",
+      "look": "clean"
     }
   ]
 }

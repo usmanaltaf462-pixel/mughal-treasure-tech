@@ -267,7 +267,7 @@ function cleanDeals(d, products) {
     if (image && !/^\/img\/[a-z0-9-]{1,80}\.(webp|jpg)$/.test(image)) throw new Error('Combo ki picture ka path sahi nahi')
     let endsAt = null
     if (c.endsAt) { if (Number.isNaN(Date.parse(c.endsAt))) throw new Error('Combo ki end date sahi nahi'); endsAt = new Date(c.endsAt).toISOString() }
-    return { id: c.id, slug: c.slug, title, titleUr: String(c.titleUr || '').trim().slice(0, 80), productIds, price, ...(image ? { image } : {}), active: !!c.active, endsAt, createdAt: String(c.createdAt || '').slice(0, 10) }
+    return { id: c.id, slug: c.slug, title, titleUr: String(c.titleUr || '').trim().slice(0, 80), productIds, price, ...(image ? { image } : {}), ...(c.look === 'clean' ? { look: 'clean' } : {}), active: !!c.active, endsAt, createdAt: String(c.createdAt || '').slice(0, 10) }
   })
   return JSON.stringify({ tiersOn: !!d.tiersOn, tiers, combos: out }, null, 2) + '\n'
 }
