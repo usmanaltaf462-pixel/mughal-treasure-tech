@@ -19,5 +19,12 @@
     "name": "Handsfree",
     "nameUr": "ہینڈز فری",
     "image": "/img/cat-handsfree.webp"
+  },
+  {
+    "id": "c-women-product",
+    "slug": "women-product",
+    "name": "Women product",
+    "nameUr": "Women product",
+    "image": "/img/cat-women-product.webp"
   }
 ]
