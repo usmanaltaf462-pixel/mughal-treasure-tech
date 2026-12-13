@@ -178,13 +178,13 @@ function HowToOrder() {
           </li>
         ))}
       </ol>
-      <div dir="rtl" className="mt-3 flex flex-col items-stretch gap-3 rounded-xl bg-ink px-4 py-3 text-white sm:flex-row sm:items-center sm:justify-between">
-        <p className="urdu text-base sm:text-lg">
-          <span className="block text-xl font-extrabold text-yellow-300 sm:text-2xl">جو دکھایا، وہی ملے گا</span>
-          سات دن آسان واپسی اور کیش آن ڈیلیوری۔ کوئی سوال ہو تو براہِ راست پوچھیں۔
+      <div dir="rtl" className="mt-3 flex flex-col items-stretch gap-2 rounded-xl bg-ink px-3 py-2 text-white sm:flex-row sm:items-center sm:justify-between">
+        <p className="urdu text-sm sm:text-base" style={{ lineHeight: 1.8 }}>
+          <span className="block text-lg font-extrabold text-yellow-300 sm:text-xl">جو دکھایا، وہی ملے گا</span>
+          سات دن آسان واپسی، کیش آن ڈیلیوری۔ سوال ہو تو پوچھیں۔
         </p>
-        <a href={waLink()} target="_blank" rel="noopener noreferrer" style={{ lineHeight: 1.7 }} className="urdu inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#25d366] px-5 py-2 font-bold text-white shadow hover:brightness-95">
-          <MessageCircle className="h-5 w-5" /> واٹس ایپ پر بات کریں <bdi>{SITE.phoneDisplay}</bdi>
+        <a href={waLink()} target="_blank" rel="noopener noreferrer" style={{ lineHeight: 1.6 }} className="urdu inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#25d366] px-4 py-1.5 text-sm font-bold text-white shadow hover:brightness-95">
+          <MessageCircle className="h-4 w-4" /> واٹس ایپ: <bdi>{SITE.phoneDisplay}</bdi>
         </a>
       </div>
     </Panel>
