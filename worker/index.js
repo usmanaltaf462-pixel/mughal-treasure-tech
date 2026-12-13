@@ -55,6 +55,8 @@ async function hashIp(ip) {
 const CHAT_SCHEMA = `CREATE TABLE IF NOT EXISTS chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, ip TEXT, q TEXT, a TEXT)`
 const NOTES_SCHEMA = `CREATE TABLE IF NOT EXISTS ai_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, q TEXT NOT NULL, a TEXT NOT NULL, ts TEXT)`
 const SUBS_SCHEMA = `CREATE TABLE IF NOT EXISTS subscribers (phone10 TEXT PRIMARY KEY, phone TEXT NOT NULL, ts TEXT NOT NULL, ip TEXT)`
+// Dropship: supplier name/phone/link and the supplier's price. Kept in the private database (never in the public products.json).
+const DROPSHIP_SCHEMA = `CREATE TABLE IF NOT EXISTS dropship (product_id TEXT PRIMARY KEY, supplier TEXT, phone TEXT, link TEXT, cost INTEGER NOT NULL, profit INTEGER, updated_at TEXT)`
 const RATE_SCHEMA = `CREATE TABLE IF NOT EXISTS rate_log (ip TEXT NOT NULL, kind TEXT NOT NULL, ts TEXT NOT NULL)`
 async function tooMany(env, ip, kind, max, windowMs) {
   const since = new Date(Date.now() - windowMs).toISOString()
@@ -84,6 +86,7 @@ async function ensure(env) {
   await env.DB.prepare(CHAT_SCHEMA).run()
   await env.DB.prepare(NOTES_SCHEMA).run()
   await env.DB.prepare(SUBS_SCHEMA).run()
+  await env.DB.prepare(DROPSHIP_SCHEMA).run()
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS visits_day ON visits(day)').run()
   try { await env.DB.prepare('ALTER TABLE orders ADD COLUMN tracking TEXT').run() } catch (e) { /* column already exists */ }
   for (const col of ['ip TEXT', 'flags TEXT', 'phone10 TEXT']) {
@@ -818,6 +821,24 @@ export default {
         await ensure(env)
         const { results } = await env.DB.prepare('SELECT o.*, (SELECT 1 FROM blocked b WHERE b.phone10 = o.phone10) AS blocked FROM orders o ORDER BY created_at DESC LIMIT 500').all()
         return json(results.map(({ ip, ...r }) => ({ ...r, status: r.status === 'shipped' ? 'dispatched' : r.status, items: JSON.parse(r.items || '[]'), flags: JSON.parse(r.flags || '[]'), blocked: !!r.blocked })))
+      }
+      if (url.pathname === '/api/dropship' && req.method === 'GET') {
+        await ensure(env)
+        const { results } = await env.DB.prepare('SELECT product_id, supplier, phone, link, cost, profit FROM dropship').all()
+        return json(results)
+      }
+      if (url.pathname === '/api/dropship' && req.method === 'POST') {
+        const b = await req.json()
+        const pid = str(b.productId, 40)
+        if (!pid) return json({ error: 'Bad product' }, 400)
+        await ensure(env)
+        if (b.remove) { await env.DB.prepare('DELETE FROM dropship WHERE product_id = ?').bind(pid).run(); return json({ ok: true }) }
+        const cost = Math.floor(Number(b.cost))
+        if (!(cost > 0 && cost <= 10000000)) return json({ error: 'Supplier ki qeemat sahi likhein' }, 400)
+        const profit = Math.max(0, Math.floor(Number(b.profit) || 0))
+        await env.DB.prepare('INSERT INTO dropship (product_id, supplier, phone, link, cost, profit, updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(product_id) DO UPDATE SET supplier = excluded.supplier, phone = excluded.phone, link = excluded.link, cost = excluded.cost, profit = excluded.profit, updated_at = excluded.updated_at')
+          .bind(pid, str(b.supplier, 60), str(b.phone, 30), str(b.link, 300), cost, profit, new Date().toISOString()).run()
+        return json({ ok: true })
       }
       if (url.pathname === '/api/order-status' && req.method === 'POST') {
         const { id, status, tracking } = await req.json()

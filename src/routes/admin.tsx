@@ -366,6 +366,37 @@ function VideoField({ url, setUrl, file, setFile, saved, onRemoveSaved, onError,
   )
 }
 
+// ---------- Dropship: supplier details + price (kept private in the database, never on the public site) ----------
+type DsForm = { on: boolean; supplier: string; phone: string; link: string; cost: string; profit: string }
+const emptyDs: DsForm = { on: false, supplier: '', phone: '', link: '', cost: '', profit: '' }
+function DropshipFields({ v, set, onPrice, inp }: { v: DsForm; set: (v: DsForm) => void; onPrice: (n: number) => void; inp: string }) {
+  const upd = (patch: Partial<DsForm>) => {
+    const nv = { ...v, ...patch }; set(nv)
+    const c = Number(nv.cost); if (c > 0 && nv.profit.trim() !== '' && Number(nv.profit) >= 0) onPrice(c + Number(nv.profit))
+  }
+  const cost = Number(v.cost) || 0; const profit = Number(v.profit) || 0
+  return (
+    <div className="space-y-2 rounded-xl border border-black/10 p-3">
+      <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={v.on} onChange={(e) => set({ ...v, on: e.target.checked })} /> 📦 Dropship product (supplier se)</label>
+      {v.on && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <input className={inp} placeholder="Supplier (jaise HHC)" value={v.supplier} onChange={(e) => upd({ supplier: e.target.value })} />
+            <input className={inp} inputMode="tel" placeholder="Supplier WhatsApp (optional)" value={v.phone} onChange={(e) => upd({ phone: e.target.value })} />
+          </div>
+          <input className={inp} placeholder="Supplier ka product link ya code (optional)" value={v.link} onChange={(e) => upd({ link: e.target.value })} />
+          <div className="grid grid-cols-2 gap-2">
+            <input className={inp} inputMode="numeric" placeholder="Supplier ki qeemat" value={v.cost} onChange={(e) => upd({ cost: e.target.value })} />
+            <input className={inp} inputMode="numeric" placeholder="Aap ka munafa (Rs)" value={v.profit} onChange={(e) => upd({ profit: e.target.value })} />
+          </div>
+          {cost > 0 && v.profit.trim() !== '' && <p className="text-sm font-semibold text-green-700">Customer qeemat: Rs {(cost + profit).toLocaleString()} (upar Qeemat mein khud lag gayi)</p>}
+          <p className="text-xs text-black/50">Supplier ki qeemat sirf admin mein dikhti hai, customer ko nahi.</p>
+        </>
+      )}
+    </div>
+  )
+}
+
 function Admin() {
   const [key, setKey] = useState('')
   const [products, setProducts] = useState<P[] | null>(null)
@@ -401,6 +432,10 @@ function Admin() {
   const [shareBlob, setShareBlob] = useState<Blob | null>(null)
   const [caption, setCaption] = useState('')
   const [details, setDetails] = useState('')
+  const [ds, setDs] = useState<Record<string, P>>({})
+  const [dsNew, setDsNew] = useState<DsForm>(emptyDs)
+  const [dsEdit, setDsEdit] = useState<DsForm>(emptyDs)
+  const [sentDs, setSentDs] = useState<string[]>([])
   const [deals, setDeals] = useState<P | null>(null)
   const [dOn, setDOn] = useState(false)
   const [dTiers, setDTiers] = useState<Array<{ qty: string; percent: string }>>([{ qty: '2', percent: '5' }, { qty: '3', percent: '10' }])
@@ -421,7 +456,7 @@ function Admin() {
   const [eVidFile, setEVidFile] = useState<VFile>(null)
   const [eVidSaved, setEVidSaved] = useState<string | null>(null)
 
-  useEffect(() => { try { setKey(localStorage.getItem('adminKey') || '') } catch { /* ignore */ } }, [])
+  useEffect(() => { try { setKey(localStorage.getItem('adminKey') || ''); setSentDs(JSON.parse(localStorage.getItem('dsSent') || '[]')) } catch { /* ignore */ } }, [])
 
   async function api(path: string, body?: unknown) {
     const send = () => fetch(path, {
@@ -453,7 +488,7 @@ function Admin() {
     try { localStorage.setItem('adminKey', key); localStorage.setItem('mt-owner', '1') } catch { /* ignore */ }
     const cs: P[] = await api('/api/categories')
     setCats(cs); setCat((c) => (cs.some((x) => x.id === c) ? c : cs[0]?.id || c))
-    setProducts(await api('/api/products')); setMsg('')
+    setProducts(await api('/api/products')); setMsg(''); loadDs()
   })
   const toggleBlock = (o: P) => confirm(o.blocked ? 'Is number ko unblock karein?' : `${o.phone} ko block karein? Is number ke aage ke orders khud "cancelled" mark ho jayenge (customer ko pata nahi chalega).`) && run('Update ho raha hai…', async () => {
     await api(o.blocked ? '/api/unblock' : '/api/block', { phone: o.phone })
@@ -486,6 +521,28 @@ function Admin() {
   const loadCustomers = () => run('Customers load ho rahe hain…', async () => { setCustomers(await api('/api/customers')); setMsg('') })
   const loadReviews = () => run('Reviews load ho rahe hain…', async () => { setReviews(await api('/api/admin-reviews')); setMsg('') })
   const loadStats = () => run('Visitors load ho rahe hain…', async () => { setStats(await api('/api/stats')); setMsg('') })
+  const loadDs = async () => {
+    try { const rows: P[] = await api('/api/dropship'); const m: Record<string, P> = {}; rows.forEach((r) => { m[r.product_id] = r }); setDs(m) } catch { /* dropship info is optional */ }
+  }
+  const dsValid = (v: DsForm) => !v.on || Number(v.cost) > 0
+  const saveDs = async (productId: string, v: DsForm, had: boolean) => {
+    try {
+      if (v.on) await api('/api/dropship', { productId, supplier: v.supplier.trim(), phone: v.phone.trim(), link: v.link.trim(), cost: Number(v.cost), profit: Number(v.profit) || 0 })
+      else if (had) await api('/api/dropship', { productId, remove: true })
+      await loadDs()
+    } catch (e: any) { setMsg('⚠️ Product save ho gaya, lekin dropship ki maloomat save nahi hui: ' + e.message) }
+  }
+  const markSent = (id: string) => {
+    const next = sentDs.includes(id) ? sentDs.filter((x) => x !== id) : [...sentDs, id]
+    setSentDs(next); try { localStorage.setItem('dsSent', JSON.stringify(next)) } catch { /* ignore */ }
+  }
+  const supplierText = (o: P, lines: P[], cod: number) => [
+    `📦 Dropship order — ${o.id}`,
+    ...lines.map(({ i }) => `Product: ${String(i.name).replace(/ \(Qty deal.*\)$/, '')} × ${i.qty}`),
+    `Customer: ${o.name}`, `Phone: ${o.phone}`, `Address: ${o.address}, ${o.city}`,
+    `COD wasool karna hai: Rs ${cod.toLocaleString()}`, ...(o.notes ? [`Note: ${o.notes}`] : []),
+  ].join('\n')
+  const copyText = async (t: string) => { try { await navigator.clipboard.writeText(t); setMsg('✅ Copy ho gaya. Ab supplier ke app mein paste karein.') } catch { setMsg('Copy nahi hua, haath se copy kar lein.') } }
   const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals') => {
     setTab(t)
     if (t === 'orders' || t === 'sales') loadOrders()
@@ -581,6 +638,7 @@ function Admin() {
   }
   const publish = async () => {
     if (!imgs.length || !f.name || !price) return setMsg('Photo, naam aur qeemat zaroori hain.')
+    if (!dsValid(dsNew)) return setMsg('❌ Dropship ke liye supplier ki qeemat likhein.')
     const slug = f.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) + '-' + Date.now().toString(36).slice(-4)
     const images: Record<string, string> = {}
     const videos: Record<string, string> = {}
@@ -599,7 +657,9 @@ function Admin() {
     try { const ob = await makeOgCard(p, imgs[0]); images[`public/img/og-${slug}.jpg`] = await blobToB64(ob); p.og = `/img/og-${slug}.jpg` } catch { /* link preview picture is optional */ }
     try { const mp = `/img/${metaImageName(slug)}.jpg`; images['public' + mp] = await metaJpegB64(imgs[0]); p.metaImage = mp } catch { /* WhatsApp catalog picture is optional */ }
     commit([p, ...(products || [])], images, 'Publish ho gaya! 1-2 minute mein site par nazar aayega.', undefined, videos).then((ok) => {
-      if (ok) { setImgs([]); setF(empty); setPrice(''); setSale(''); setFeat(true); setDetails(''); setVidUrl(''); setVidFile(null) }
+      if (!ok) return
+      if (dsNew.on) saveDs(p.id, dsNew, false)
+      setImgs([]); setF(empty); setPrice(''); setSale(''); setFeat(true); setDetails(''); setVidUrl(''); setVidFile(null); setDsNew(emptyDs)
     })
   }
   const del = (p: P) => confirm(`"${p.name}" delete karein?`) && commit((products || []).filter((x) => x.id !== p.id), {}, 'Delete ho gaya (1-2 minute mein site se hat jayega).')
@@ -723,6 +783,7 @@ function Admin() {
   const edit = (p: P) => {
     setEditing(p)
     setEf({ name: p.name || '', nameUr: p.nameUr || '', categoryId: p.categoryId, price: String(p.price ?? ''), sale: p.salePrice ? String(p.salePrice) : '', stock: String(p.stock ?? 0), shortDescription: p.shortDescription || '', description: p.description || '', highlights: (p.highlights || []).join('\n') })
+    const r = ds[p.id]; setDsEdit(r ? { on: true, supplier: r.supplier || '', phone: r.phone || '', link: r.link || '', cost: String(r.cost), profit: String(r.profit || 0) } : emptyDs)
     setEKeep([...(p.images || [])]); setENew([]); setEDetails(''); setEVidUrl(''); setEVidFile(null); setEVidSaved(p.video || null)
   }
   const pickMore = async (files: FileList | null) => {
@@ -746,6 +807,7 @@ function Admin() {
     if (!(np > 0)) return setMsg('❌ Qeemat sahi likhein.')
     if (ns !== null && !(ns > 0 && ns < np)) return setMsg('❌ Sale price asli qeemat se kam hona chahiye.')
     if (!(nk >= 0)) return setMsg('❌ Stock sahi likhein.')
+    if (!dsValid(dsEdit)) return setMsg('❌ Dropship ke liye supplier ki qeemat likhein.')
     if (!eKeep.length && !eNew.length) return setMsg('❌ Kam az kam ek photo rakhein.')
     const images: Record<string, string> = {}; const videos: Record<string, string> = {}
     const stamp = Date.now().toString(36).slice(-5)
@@ -766,7 +828,7 @@ function Admin() {
       try { const mp = `/img/${metaImageName(p.slug)}.jpg`; images['public' + mp] = await metaJpegB64(eKeep.length ? eKeep[0] : eNew[0]); next.metaImage = mp } catch { /* WhatsApp catalog picture is optional */ }
     }
     const ok = await commit((products || []).map((x) => (x.id === p.id ? next : x)), images, 'Product update ho gaya (1-2 minute mein site par). Qeemat kam ki ho to "Price Drop" mein bhi nazar aayega.', undefined, videos)
-    if (ok) setEditing(null)
+    if (ok) { await saveDs(p.id, dsEdit, !!ds[p.id]); setEditing(null) }
   }
 
   const inp = 'w-full rounded-xl border border-black/15 bg-white px-3 py-2.5 text-base'
@@ -801,6 +863,26 @@ function Admin() {
                   {o.flags?.length > 0 && <div className="flex flex-wrap gap-1">{o.flags.map((f: string) => <span key={f} className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">⚠ {f}</span>)}</div>}
                   {o.notes && <div className="text-black/60">Note: {o.notes}</div>}
                   <ul className="list-disc pl-5">{o.items.map((i: P, k: number) => <li key={k}>{i.name} × {i.qty}</li>)}</ul>
+                  {(() => {
+                    const lines = o.items.map((i: P) => ({ i, r: ds[i.productId] })).filter((x: P) => x.r)
+                    if (!lines.length) return null
+                    const mixed = lines.length !== o.items.length
+                    const cod = mixed ? lines.reduce((n: number, { i }: P) => n + i.unitPrice * i.qty, 0) : o.total
+                    const profit = lines.reduce((n: number, { i, r }: P) => n + (i.unitPrice - r.cost) * i.qty, 0)
+                    const sup = lines[0].r; const text = supplierText(o, lines, cod); const sent = sentDs.includes(o.id)
+                    return (
+                      <div className="space-y-1.5 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs">
+                        <div className="font-bold text-amber-800">📦 Dropship order · {sup.supplier || 'Supplier'} · aap ka munafa Rs {profit.toLocaleString()}</div>
+                        {mixed && <div className="text-amber-700">Is order mein apne stock ka saman bhi hai. COD sirf dropship items ka likha gaya hai.</div>}
+                        {sup.link && <div className="truncate">Product: <a className="text-brand-600 underline" href={sup.link} target="_blank" rel="noreferrer">{sup.link}</a></div>}
+                        <div className="flex flex-wrap gap-2">
+                          <button className="rounded-full bg-amber-500 px-3 py-1.5 font-semibold text-white" onClick={() => copyText(text)}>Supplier order copy</button>
+                          {sup.phone && <a className="rounded-full bg-[#25D366] px-3 py-1.5 font-semibold text-white" target="_blank" rel="noreferrer" href={wa(sup.phone) + '?text=' + encodeURIComponent(text)}>Supplier ko WhatsApp</a>}
+                        </div>
+                        <label className="flex items-center gap-1.5 font-semibold"><input type="checkbox" checked={sent} onChange={() => markSent(o.id)} /> Supplier ko bhej diya</label>
+                      </div>
+                    )
+                  })()}
                   <select className={inp} value={o.status} disabled={busy} onChange={(e) => setStatus(o, e.target.value)}>
                     {['new', 'confirmed', 'packed', 'dispatched', 'delivered', 'cancelled'].map((x) => <option key={x}>{x}</option>)}
                   </select>
@@ -1071,6 +1153,7 @@ function Admin() {
               <input className={inp} inputMode="numeric" placeholder="Sale (optional)" value={sale} onChange={(e) => setSale(e.target.value)} />
               <input className={inp} inputMode="numeric" placeholder="Stock" value={stock} onChange={(e) => setStock(e.target.value)} />
             </div>
+            <DropshipFields v={dsNew} set={setDsNew} onPrice={(n) => setPrice(String(n))} inp={inp} />
             <input className={inp} placeholder="Naam (pehle naam likhein, phir AI se likhwayen)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
             <textarea className={inp} rows={2} placeholder="Jo aap is product ke baare mein jante hain (optional): colour, size, battery, kya kya saath aata hai…" value={details} onChange={(e) => setDetails(e.target.value)} />
             <button className={btn} disabled={busy || (!f.name.trim() && !imgs.length)} onClick={generate}>✨ AI se Urdu naam aur lamba description likhwayen</button>
@@ -1088,6 +1171,7 @@ function Admin() {
               <div key={p.id} className={'flex items-center gap-3 rounded-xl border border-black/10 p-2 ' + (p.hidden ? 'opacity-50' : '')}>
                 <img src={p.images[0]} alt="" className="h-14 w-14 rounded-lg object-cover" />
                 <div className="min-w-0 flex-1 text-sm"><div className="truncate font-semibold">{p.name}</div><div>Rs {curPrice(p)} · stock {p.stock}{p.featured ? ' · ★' : ''}{flashOn(p) ? ' · ⚡' : ''}{p.hidden ? ' · HIDDEN' : ''}</div>
+                  {ds[p.id] && <div className="text-xs font-semibold text-amber-700">📦 {ds[p.id].supplier || 'Dropship'} · munafa Rs {(curPrice(p) - ds[p.id].cost).toLocaleString()}</div>}
                   <select className="mt-1 max-w-full rounded-lg border border-black/15 bg-white px-1.5 py-0.5 text-xs" value={p.categoryId} disabled={busy} onChange={(e) => setCategory(p, e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
                 <div className="flex max-w-[48%] flex-wrap justify-end gap-x-3 gap-y-1">
                 <button className="text-sm font-semibold text-green-700" onClick={() => openShare(p)}>Share</button>
@@ -1120,6 +1204,7 @@ function Admin() {
               <input className={inp} inputMode="numeric" placeholder="Sale" value={ef.sale} onChange={(e) => setEf({ ...ef, sale: e.target.value })} />
               <input className={inp} inputMode="numeric" placeholder="Stock" value={ef.stock} onChange={(e) => setEf({ ...ef, stock: e.target.value })} />
             </div>
+            <DropshipFields v={dsEdit} set={setDsEdit} onPrice={(n) => setEf((x: P) => ({ ...x, price: String(n) }))} inp={inp} />
             <textarea className={inp} rows={2} placeholder="AI ke liye details (optional): colour, size, battery…" value={eDetails} onChange={(e) => setEDetails(e.target.value)} />
             <button className={btn + ' w-full'} disabled={busy} onClick={aiEdit}>✨ AI se Urdu naam aur description dobara likhwayen</button>
             <input className={inp} placeholder="Chhoti description" value={ef.shortDescription} onChange={(e) => setEf({ ...ef, shortDescription: e.target.value })} />
