@@ -1,5 +1,38 @@
 [
   {
+    "id": "p-1797174567677",
+    "slug": "25w-power-adapter-c3ct",
+    "name": "25W Power Adapter",
+    "nameUr": "پاور ایڈاپٹر ",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/25w-power-adapter-c3ct-1.webp",
+      "/img/25w-power-adapter-c3ct-2.webp",
+      "/img/25w-power-adapter-c3ct-3.webp",
+      "/img/25w-power-adapter-c3ct-4.webp"
+    ],
+    "shortDescription": "Fast charging at home or on the go",
+    "description": "This 25W Power Adapter is a must-have for anyone who wants to keep their devices charged on the go. Whether you're traveling, working from home, or just need a quick boost, this adapter is perfect for you.\n\nWith its compact design and fast charging capabilities, this adapter is easy to use and convenient to carry around. Simply plug it into a wall outlet and connect your device to start charging.\n\nIf you're looking for a reliable and efficient power adapter, look no further. This adapter is a great value for the price and is sure to become a staple in your daily routine. Order now with Cash on Delivery and start enjoying fast and convenient charging.",
+    "highlights": [
+      "Fast charging",
+      "Compact design",
+      "Convenient to carry",
+      "Easy to use",
+      "Reliable and efficient",
+      "Great value"
+    ],
+    "price": 647,
+    "salePrice": null,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-13",
+    "og": "/img/og-25w-power-adapter-c3ct.jpg",
+    "metaImage": "/img/meta-25w-power-adapter-c3ct-c6ys.jpg"
+  },
+  {
     "id": "p-1797172894690",
     "slug": "fingerless-fur-gloves-c8gx",
     "name": "Fingerless Fur Gloves",
