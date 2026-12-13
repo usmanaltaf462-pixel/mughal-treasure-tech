@@ -178,10 +178,13 @@ function HowToOrder() {
           </li>
         ))}
       </ol>
-      <div className="mt-3 flex flex-col items-stretch gap-3 rounded-xl bg-ink px-4 py-3 text-white sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm sm:text-base"><span className="font-extrabold text-yellow-300">Jo dikhaya wohi milay ga</span> — pakka wada. Koi sawal ho to seedha poochein.</p>
-        <a href={waLink()} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#25d366] px-5 py-2.5 font-bold text-white shadow hover:brightness-95">
-          <MessageCircle className="h-5 w-5" /> WhatsApp: {SITE.phoneDisplay}
+      <div dir="rtl" className="mt-3 flex flex-col items-stretch gap-3 rounded-xl bg-ink px-4 py-3 text-white sm:flex-row sm:items-center sm:justify-between">
+        <p className="urdu text-base sm:text-lg">
+          <span className="block text-xl font-extrabold text-yellow-300 sm:text-2xl">جو دکھایا، وہی ملے گا</span>
+          سات دن آسان واپسی اور کیش آن ڈیلیوری۔ کوئی سوال ہو تو براہِ راست پوچھیں۔
+        </p>
+        <a href={waLink()} target="_blank" rel="noopener noreferrer" style={{ lineHeight: 1.7 }} className="urdu inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#25d366] px-5 py-2 font-bold text-white shadow hover:brightness-95">
+          <MessageCircle className="h-5 w-5" /> واٹس ایپ پر بات کریں <bdi>{SITE.phoneDisplay}</bdi>
         </a>
       </div>
     </Panel>
