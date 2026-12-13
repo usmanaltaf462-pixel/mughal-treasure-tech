@@ -1,5 +1,38 @@
 [
   {
+    "id": "p-1797172251724",
+    "slug": "32-in-1-screwdriver-ygcr",
+    "name": "32 In 1 Screwdriver",
+    "nameUr": "32 ان 1 سکرو ڈرائیور",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/32-in-1-screwdriver-ygcr-1.webp",
+      "/img/32-in-1-screwdriver-ygcr-2.webp",
+      "/img/32-in-1-screwdriver-ygcr-3.webp",
+      "/img/32-in-1-screwdriver-ygcr-4.webp"
+    ],
+    "shortDescription": "A versatile 32-in-1 screwdriver set for all your DIY needs",
+    "description": "Are you tired of rummaging through your toolbox for the right screwdriver? Look no further than this 32-in-1 screwdriver set. With a range of bits and drivers, this set is perfect for anyone who loves DIY projects or needs to fix things around the house. Whether you're a seasoned handyman or a beginner, this set has everything you need to get the job done.\n\nThe set includes a variety of bits, including Phillips, flathead, and Torx, as well as a ratchet handle and extension bar. The bits are made of high-quality steel and are designed to withstand heavy use. The ratchet handle is comfortable to hold and easy to use, making it perfect for working in tight spaces.\n\nThis screwdriver set is a great value for the price. It's perfect for anyone who wants a reliable and versatile tool that can handle a variety of tasks. Whether you're a professional handyman or a DIY enthusiast, this set is a must-have. And with Cash on Delivery available, you can order with confidence.",
+    "highlights": [
+      "32-in-1 screwdriver set",
+      "Variety of bits and drivers",
+      "High-quality steel",
+      "Comfortable ratchet handle",
+      "Great value for the price",
+      "Cash on Delivery available"
+    ],
+    "price": 634,
+    "salePrice": 600,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-13",
+    "og": "/img/og-32-in-1-screwdriver-ygcr.jpg",
+    "metaImage": "/img/meta-32-in-1-screwdriver-ygcr-ykj0.jpg"
+  },
+  {
     "id": "p-1797086988297",
     "slug": "smart-face-earbuds-transparent-touch-case-6yo8",
     "name": "Smart Face Earbuds: Transparent Touch Case",
