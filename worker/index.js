@@ -504,6 +504,14 @@ async function productPage(req, env, url) {
           availability: p.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
           priceValidUntil: flashOn ? String(p.flashEnds).slice(0, 10) : new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10),
           seller: { '@type': 'Organization', name: 'Mughal Treasure Tech' },
+          // Same rules as the Shipping & Returns page: Rs 250 delivery (free over Rs 5,000), 2-5 working days, 7-day returns.
+          shippingDetails: {
+            '@type': 'OfferShippingDetails',
+            shippingRate: { '@type': 'MonetaryAmount', value: Number(rawPrice) >= 5000 ? 0 : 250, currency: 'PKR' },
+            shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'PK' },
+            deliveryTime: { '@type': 'ShippingDeliveryTime', transitTime: { '@type': 'QuantitativeValue', minValue: 2, maxValue: 5, unitCode: 'DAY' } },
+          },
+          hasMerchantReturnPolicy: { '@type': 'MerchantReturnPolicy', applicableCountry: 'PK', returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow', merchantReturnDays: 7 },
         },
       },
       {
@@ -525,6 +533,57 @@ async function productPage(req, env, url) {
     .transform(new Response(shell.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } }))
 }
 
+// ---------- SEO for the main pages: canonical, category pages, and no-index for filter/search URLs ----------
+const SEO_PAGES = {
+  '/shop': { title: 'Shop Earbuds, Smart Watches, Chargers & Kids Toys | Mughal Treasure Tech', desc: 'Browse earbuds, smart watches, chargers, power banks and kids items. Cash on Delivery all over Pakistan.' },
+  '/faq': { title: 'How to Order & FAQ | Mughal Treasure Tech', desc: 'How to order, delivery time, charges, returns and Cash on Delivery at Mughal Treasure Tech.' },
+  '/about': { title: 'About Us | Mughal Treasure Tech', desc: 'Mughal Treasure Tech brings useful electronics and fun kids items to your doorstep across Pakistan.' },
+  '/contact': { title: 'Contact Us | Mughal Treasure Tech', desc: 'Contact Mughal Treasure Tech on WhatsApp or email for orders, delivery and support.' },
+  '/shipping-returns': { title: 'Shipping & Returns | Mughal Treasure Tech', desc: 'Delivery in 2-5 working days all over Pakistan and 7-day easy returns.' },
+  '/privacy': { title: 'Privacy Policy | Mughal Treasure Tech', desc: 'How Mughal Treasure Tech collects, uses and protects your information.' },
+}
+function seoHead(o) {
+  const ldTag = o.ld ? `<script type="application/ld+json">${JSON.stringify(o.ld).replace(/</g, '\\u003c')}</script>` : ''
+  const meta = o.replace
+    ? `<meta name="description" content="${esc(o.desc)}"><meta property="og:type" content="website"><meta property="og:title" content="${esc(o.title)}"><meta property="og:description" content="${esc(o.desc)}"><meta property="og:image" content="${esc(o.image)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:url" content="${esc(o.canonical)}"><meta property="og:site_name" content="Mughal Treasure Tech"><meta property="og:locale" content="en_PK"><meta name="twitter:card" content="summary_large_image">`
+    : ''
+  return `${meta}${o.robots ? `<meta name="robots" content="${o.robots}">` : ''}<link rel="canonical" href="${esc(o.canonical)}">${ldTag}`
+}
+async function pageSeo(env, url) {
+  const origin = url.origin; const path = url.pathname
+  const o = { canonical: origin + (path === '/' ? '/' : path), image: origin + '/img/og-image.jpg', replace: false }
+  if (path === '/shop') {
+    const cat = CATEGORIES.find((c) => c.slug === url.searchParams.get('category'))
+    const extra = [...url.searchParams.keys()].some((k) => k !== 'category')
+    const bad = url.searchParams.has('category') && !cat
+    if (cat && !extra) {
+      const list = PRODUCTS.filter((p) => !p.hidden && p.categoryId === cat.id).sort((a, b) => (b.stock > 0) - (a.stock > 0))
+      o.title = `Buy ${cat.name} Online in Pakistan — Price & Cash on Delivery | Mughal Treasure Tech`
+      o.desc = `Shop ${cat.name} online in Pakistan: ${list.length} products with Cash on Delivery all over Pakistan and 7-day easy returns.`
+      o.canonical = `${origin}/shop?category=${encodeURIComponent(cat.slug)}`; o.replace = true
+      o.ld = { '@context': 'https://schema.org', '@graph': [
+        { '@type': 'CollectionPage', name: `${cat.name} | Mughal Treasure Tech`, url: o.canonical, description: o.desc,
+          mainEntity: { '@type': 'ItemList', itemListElement: list.slice(0, 24).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${origin}/product/${p.slug}`, name: p.name })) } },
+        { '@type': 'BreadcrumbList', itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: origin + '/' }, { '@type': 'ListItem', position: 2, name: 'Shop', item: origin + '/shop' }, { '@type': 'ListItem', position: 3, name: cat.name, item: o.canonical } ] },
+      ] }
+    } else {
+      Object.assign(o, SEO_PAGES['/shop'], { replace: true })
+      if (extra || bad) o.robots = 'noindex, follow'   // search / filter / sort pages should not be indexed
+    }
+  } else if (SEO_PAGES[path]) {
+    Object.assign(o, SEO_PAGES[path], { replace: true })
+  }
+  const shell = await env.ASSETS.fetch(new Request(origin + '/'))
+  if (!shell.ok) throw new Error('shell')
+  let rw = new HTMLRewriter()
+  if (o.replace) {
+    rw = rw.on('title', { element(e) { e.setInnerContent(o.title) } }).on('meta[name="description"], meta[property^="og:"], meta[name^="twitter:"]', { element(e) { e.remove() } })
+  }
+  return rw.on('head', { element(e) { e.append(seoHead(o), { html: true }) } })
+    .transform(new Response(shell.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } }))
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url)
@@ -534,6 +593,9 @@ export default {
     if (url.pathname === '/sitemap.xml' && req.method === 'GET') return new Response(sitemapXml(url.origin), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
     if (url.pathname === '/meta-catalog.csv' && req.method === 'GET') return new Response(metaCatalogCsv(url.origin), { headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'public, max-age=900' } })
     if (url.pathname === '/robots.txt' && req.method === 'GET') return new Response(robotsTxt(url.origin), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
+    if (req.method === 'GET' && (url.pathname === '/' || SEO_PAGES[url.pathname])) {
+      try { return await pageSeo(env, url) } catch (e) { return env.ASSETS.fetch(req) }
+    }
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
     if (req.method !== 'GET') {
       const origin = req.headers.get('origin')
