@@ -179,8 +179,8 @@ function HowToOrder() {
         ))}
       </ol>
       <div dir="rtl" className="mt-3 flex flex-col items-stretch gap-2 rounded-xl bg-ink px-3 py-2 text-white sm:flex-row sm:items-center sm:justify-between">
-        <p className="urdu text-sm sm:text-base" style={{ lineHeight: 1.8 }}>
-          <span className="block text-lg font-extrabold text-yellow-300 sm:text-xl">جو دکھایا، وہی ملے گا</span>
+        <p className="urdu text-sm sm:text-base" style={{ lineHeight: 2.1 }}>
+          <span className="mb-1 block text-lg font-extrabold text-yellow-300 sm:text-xl" style={{ lineHeight: 2.3 }}>جو دکھایا، وہی ملے گا</span>
           سات دن آسان واپسی، کیش آن ڈیلیوری۔ سوال ہو تو پوچھیں۔
         </p>
         <a href={waLink()} target="_blank" rel="noopener noreferrer" style={{ lineHeight: 1.6 }} className="urdu inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#25d366] px-4 py-1.5 text-sm font-bold text-white shadow hover:brightness-95">
