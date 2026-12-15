@@ -26,5 +26,12 @@
     "name": "Women product",
     "nameUr": "Women product",
     "image": "/img/cat-women-product.webp"
+  },
+  {
+    "id": "c-fashion",
+    "slug": "fashion",
+    "name": "Fashion",
+    "nameUr": "فیشن",
+    "image": "/img/cat-fashion.webp"
   }
 ]
