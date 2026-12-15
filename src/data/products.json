@@ -1,5 +1,39 @@
 [
   {
+    "id": "p-1797352901663",
+    "slug": "handheld-magnifying-glass-ieqk",
+    "name": "Handheld Magnifying Glass",
+    "nameUr": "ہینڈ ہیلڈ میگنیفائنگ گلس",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/handheld-magnifying-glass-ieqk-1.webp",
+      "/img/handheld-magnifying-glass-ieqk-2.webp",
+      "/img/handheld-magnifying-glass-ieqk-3.webp",
+      "/img/handheld-magnifying-glass-ieqk-4.webp"
+    ],
+    "shortDescription": "See the details with ease using this handheld magnifying glass",
+    "description": "Are you having trouble seeing the fine print or details in your daily life? Do you struggle to read labels, menus, or small text? Look no further than our handheld magnifying glass. This compact and portable device is perfect for anyone who needs a little extra help with their vision.\n\nWith its powerful magnification, you'll be able to see even the smallest details with ease. Whether you're reading a book, cooking in the kitchen, or working on a craft project, our handheld magnifying glass is the perfect tool to have by your side.\n\nBut what really sets our magnifying glass apart is its comfort and ease of use. The ergonomic design fits comfortably in your hand, allowing you to hold it for extended periods without fatigue. And with its simple and intuitive design, you'll be able to use it right out of the box.\n\nSo why wait? Order your handheld magnifying glass today and start seeing the world in a whole new way. With Cash on Delivery available, it's never been easier to get the help you need.",
+    "highlights": [
+      "Magnifies text and objects",
+      "Portable and easy to use",
+      "Comfortable ergonomic design",
+      "Simple and intuitive design",
+      "Perfect for reading, cooking, and crafting",
+      "Order with Cash on Delivery"
+    ],
+    "price": 1800,
+    "salePrice": 1399,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-15",
+    "video": "/vid/handheld-magnifying-glass-ieqk.mp4",
+    "og": "/img/og-handheld-magnifying-glass-ieqk.jpg",
+    "metaImage": "/img/meta-handheld-magnifying-glass-ieqk-ig8j.jpg"
+  },
+  {
     "id": "p-1797266127770",
     "slug": "zoro-brand-gaming-earbuds-pubg-helmet-style-ujkq",
     "name": "Zoro brand gaming earbuds PUBG helmet style",
