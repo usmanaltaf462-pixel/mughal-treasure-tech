@@ -433,6 +433,8 @@ function Admin() {
   const [caption, setCaption] = useState('')
   const [details, setDetails] = useState('')
   const [ds, setDs] = useState<Record<string, P>>({})
+  const [views, setViews] = useState<Record<string, P> | null>(null)
+  const [sortBy, setSortBy] = useState<'new' | 'views'>('new')
   const [dsNew, setDsNew] = useState<DsForm>(emptyDs)
   const [dsEdit, setDsEdit] = useState<DsForm>(emptyDs)
   const [sentDs, setSentDs] = useState<string[]>([])
@@ -488,7 +490,7 @@ function Admin() {
     try { localStorage.setItem('adminKey', key); localStorage.setItem('mt-owner', '1') } catch { /* ignore */ }
     const cs: P[] = await api('/api/categories')
     setCats(cs); setCat((c) => (cs.some((x) => x.id === c) ? c : cs[0]?.id || c))
-    setProducts(await api('/api/products')); setMsg(''); loadDs()
+    setProducts(await api('/api/products')); setMsg(''); loadDs(); loadViews()
   })
   const toggleBlock = (o: P) => confirm(o.blocked ? 'Is number ko unblock karein?' : `${o.phone} ko block karein? Is number ke aage ke orders khud "cancelled" mark ho jayenge (customer ko pata nahi chalega).`) && run('Update ho raha hai…', async () => {
     await api(o.blocked ? '/api/unblock' : '/api/block', { phone: o.phone })
@@ -520,6 +522,7 @@ function Admin() {
   const loadOrders = () => run('Orders load ho rahe hain…', async () => { setOrders(await api('/api/orders')); setMsg('') })
   const loadCustomers = () => run('Customers load ho rahe hain…', async () => { setCustomers(await api('/api/customers')); setMsg('') })
   const loadReviews = () => run('Reviews load ho rahe hain…', async () => { setReviews(await api('/api/admin-reviews')); setMsg('') })
+  const loadViews = async () => { try { setViews(await api('/api/product-views')) } catch { /* views are optional */ } }
   const loadStats = () => run('Visitors load ho rahe hain…', async () => { setStats(await api('/api/stats')); setMsg('') })
   const loadDs = async () => {
     try { const rows: P[] = await api('/api/dropship'); const m: Record<string, P> = {}; rows.forEach((r) => { m[r.product_id] = r }); setDs(m) } catch { /* dropship info is optional */ }
@@ -549,6 +552,7 @@ function Admin() {
     if (t === 'customers') loadCustomers()
     if (t === 'reviews') loadReviews()
     if (t === 'visitors') loadStats()
+    if (t === 'products') loadViews()
     if (t === 'chats') loadChats()
     if (t === 'teach') loadNotes()
     if (t === 'offers') loadSubs()
@@ -1167,10 +1171,23 @@ function Admin() {
           </section>
           <section className="space-y-2">
             <h2 className="font-bold">Maujooda products ({products.length})</h2>
-            {products.map((p) => (
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <label className="flex items-center gap-2">Tarteeb:
+                <select className="rounded-lg border border-black/15 bg-white px-2 py-1" value={sortBy} onChange={(e) => setSortBy(e.target.value as 'new' | 'views')}>
+                  <option value="new">Naye pehle</option><option value="views">Zyada dekhe gaye (30 din)</option>
+                </select>
+              </label>
+              <button className="font-semibold text-sky-700" onClick={loadViews}>🔄 Views</button>
+            </div>
+            {views && (() => {
+              const top = products.map((x) => ({ n: x.name, m: views[x.slug]?.m || 0 })).filter((x) => x.m > 0).sort((a, b) => b.m - a.m).slice(0, 3)
+              return top.length ? <p className="rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-900">🔥 Pichle 30 din mein sab se zyada dekhe gaye: {top.map((x) => `${x.n.trim()} (${x.m})`).join(' · ')}</p> : null
+            })()}
+            {(sortBy === 'views' ? [...products].sort((a, b) => (views?.[b.slug]?.m || 0) - (views?.[a.slug]?.m || 0) || (views?.[b.slug]?.v || 0) - (views?.[a.slug]?.v || 0)) : products).map((p) => (
               <div key={p.id} className={'flex items-center gap-3 rounded-xl border border-black/10 p-2 ' + (p.hidden ? 'opacity-50' : '')}>
                 <img src={p.images[0]} alt="" className="h-14 w-14 rounded-lg object-cover" />
                 <div className="min-w-0 flex-1 text-sm"><div className="truncate font-semibold">{p.name}</div><div>Rs {curPrice(p)} · stock {p.stock}{p.featured ? ' · ★' : ''}{flashOn(p) ? ' · ⚡' : ''}{p.hidden ? ' · HIDDEN' : ''}</div>
+                  {views && (() => { const v = views[p.slug]; return v ? <div className="text-xs font-semibold text-sky-700">👁 Aaj {v.t} · 7 din {v.w} · 30 din {v.m} · Total {v.v}</div> : <div className="text-xs text-black/40">👁 Abhi tak koi view nahi</div> })()}
                   {ds[p.id] && <div className="text-xs font-semibold text-amber-700">📦 {ds[p.id].supplier || 'Dropship'} · munafa Rs {(curPrice(p) - ds[p.id].cost).toLocaleString()}</div>}
                   <select className="mt-1 max-w-full rounded-lg border border-black/15 bg-white px-1.5 py-0.5 text-xs" value={p.categoryId} disabled={busy} onChange={(e) => setCategory(p, e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
                 <div className="flex max-w-[48%] flex-wrap justify-end gap-x-3 gap-y-1">

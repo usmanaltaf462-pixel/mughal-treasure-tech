@@ -727,6 +727,20 @@ export default {
       if (url.pathname === '/api/products' && req.method === 'GET') return json(await getProducts(env))
       if (url.pathname === '/api/categories' && req.method === 'GET') return json(await getCategories(env))
       if (url.pathname === '/api/deals' && req.method === 'GET') return json(await getDeals(env))
+      if (url.pathname === '/api/product-views' && req.method === 'GET') {
+        // Page views per product page: today / last 7 days / last 30 days / total (bots and admin pages are not counted).
+        await ensure(env)
+        const today = pkDay(), d7 = pkDay(6 * 864e5), d30 = pkDay(29 * 864e5)
+        const { results } = await env.DB.prepare("SELECT path, COUNT(*) AS v, SUM(day = ?) AS t, SUM(day >= ?) AS w, SUM(day >= ?) AS m FROM visits WHERE path LIKE '/product/%' GROUP BY path").bind(today, d7, d30).all()
+        const out = {}
+        for (const r of results || []) {
+          let slug = String(r.path).replace(/^\/product\//, '').replace(/\/+$/, '')
+          try { slug = decodeURIComponent(slug) } catch (e) { /* keep as is */ }
+          const o = out[slug] || (out[slug] = { v: 0, t: 0, w: 0, m: 0 })
+          o.v += r.v; o.t += r.t || 0; o.w += r.w || 0; o.m += r.m || 0
+        }
+        return json(out)
+      }
       if (url.pathname === '/api/stats' && req.method === 'GET') {
         await ensure(env)
         const today = pkDay(), d7 = pkDay(6 * 864e5), d30 = pkDay(29 * 864e5), d14 = pkDay(13 * 864e5)
