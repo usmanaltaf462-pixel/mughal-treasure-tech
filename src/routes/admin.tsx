@@ -397,6 +397,142 @@ function DropshipFields({ v, set, onPrice, inp }: { v: DsForm; set: (v: DsForm) 
   )
 }
 
+// ---------- Price Advisor: profit calculator (with damage, shipping, COD returns) + market price check ----------
+type Adv = { qty: number; unit: number; inbound: number; damaged: number; other: number; courier: number; fee: number; ret: number; retCourier: number; ads: number; pack: number }
+const FREE_DELIVERY_FROM = 5000
+const advLanded = (a: Adv) => { const sell = a.qty - a.damaged; return sell > 0 ? (a.qty * a.unit + a.inbound + a.other) / sell : NaN }
+/** Costs that every delivered order carries: courier out, share of COD returns, packing and ads (divided by the share that is delivered). */
+const advFixed = (a: Adv) => { const p = Math.min(a.ret, 90) / 100; return (a.courier + p * (a.retCourier || a.courier) + a.pack + a.ads) / (1 - p) }
+const advProfit = (a: Adv, price: number) => price + (price < FREE_DELIVERY_FROM ? a.fee : 0) - advLanded(a) - advFixed(a)
+const advPrice = (a: Adv, target: number) => { const base = target + advLanded(a) + advFixed(a); const withFee = base - a.fee; return withFee < FREE_DELIVERY_FROM ? withFee : base }
+const up10 = (x: number) => Math.ceil(x / 10) * 10
+const advNum = (v: string) => Number(String(v).replace(/[^0-9.]/g, '')) || 0
+
+function PriceAdvisor({ products, ds, api, inp, setMsg }: { products: P[]; ds: Record<string, P>; api: (path: string, body?: unknown) => Promise<any>; inp: string; setMsg: (m: string) => void }) {
+  const [name, setName] = useState('')
+  const [pid, setPid] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [mk, setMk] = useState('')
+  const [f, setF] = useState({ qty: '', unit: '', inbound: '', damaged: '0', other: '', courier: '250', fee: '250', ret: '15', retCourier: '', ads: '', pack: '30', target: '300', current: '' })
+  useEffect(() => { try { const v = localStorage.getItem('mtt-advisor'); if (v) setF((x) => ({ ...x, ...JSON.parse(v) })) } catch { /* no saved values */ } }, [])
+  const upd = (k: keyof typeof f, v: string) => setF((x) => { const nx = { ...x, [k]: v }; try { localStorage.setItem('mtt-advisor', JSON.stringify(nx)) } catch { /* ignore */ } return nx })
+  const pick = (id: string) => {
+    setPid(id); const p = products.find((x) => x.id === id); if (!p) return
+    setName(p.name.trim()); upd('current', String(curPrice(p)))
+    if (ds[id]?.cost) upd('unit', String(ds[id].cost))
+  }
+  const fromPhoto = async (file: File | undefined) => {
+    if (!file) return
+    setBusy(true); setMsg('Photo se product ka naam dhoond raha hoon…')
+    try { const d = await api('/api/describe', { image: await shrink(file), hint: 'product' }); setName(d.name || ''); setMsg(d.name ? '✅ Naam mil gaya: ' + d.name : 'Naam nahi mila, khud likh dein.') } catch (e: any) { setMsg('❌ ' + e.message) } finally { setBusy(false) }
+  }
+  const a: Adv = { qty: advNum(f.qty), unit: advNum(f.unit), inbound: advNum(f.inbound), damaged: advNum(f.damaged), other: advNum(f.other), courier: advNum(f.courier), fee: advNum(f.fee), ret: advNum(f.ret), retCourier: advNum(f.retCourier), ads: advNum(f.ads), pack: advNum(f.pack) }
+  const ok = a.qty > 0 && a.unit > 0 && a.qty - a.damaged > 0 && a.ret < 90
+  const remaining = a.qty - a.damaged
+  const L = ok ? advLanded(a) : 0
+  const L0 = ok ? (a.qty * a.unit + a.inbound + a.other) / a.qty : 0
+  const be = ok ? advPrice(a, 0) : 0
+  const tg = ok ? advPrice(a, advNum(f.target)) : 0
+  const nums = mk.replace(/(\d),(\d{3})/g, '$1$2').split(/[^0-9.]+/).map(Number).filter((x) => x >= 10).sort((x, y) => x - y)
+  const med = nums.length ? (nums.length % 2 ? nums[(nums.length - 1) / 2] : (nums[nums.length / 2 - 1] + nums[nums.length / 2]) / 2) : 0
+  let rec = up10(tg); let verdict = ''
+  if (ok && med) {
+    if (up10(tg) <= med) verdict = `✅ Aap ka target price market ke andar hai. Zyada munafa chahiye to Rs ${up10(med * 0.97).toLocaleString('en-PK')} tak ja sakte hain, phir bhi market se sasta.`
+    else if (be <= med) { rec = up10(med * 0.97); verdict = '⚠️ Target munafa market se mehnga paray ga. Market ke barabar qeemat rakhein, munafa kam hoga. Munafa barhane ke liye combo ya "zyada lo, kam do" mein dalein.' }
+    else { rec = up10(be); verdict = `❌ Market ki qeemat Rs ${med.toLocaleString('en-PK')} par is stock par nuqsan hai. Ya to combo mein bechein, ya jaldi nikaal kar paisa wapas lein, ya sirf break-even qeemat par bechein.` }
+  }
+  const searchQ = encodeURIComponent(name.trim())
+  const links: Array<[string, string]> = name.trim() ? [
+    ['Daraz', `https://www.daraz.pk/catalog/?q=${searchQ}`],
+    ['OLX', `https://www.olx.com.pk/items/q-${encodeURIComponent(name.trim().toLowerCase().replace(/\s+/g, '-'))}`],
+    ['Google Shopping', `https://www.google.com/search?tbm=shop&q=${searchQ}+price+in+pakistan`],
+    ['Facebook', `https://www.facebook.com/marketplace/search/?query=${searchQ}`],
+  ] : []
+  const card = 'space-y-3 rounded-2xl border border-black/10 p-4'
+  const row = (k: keyof typeof f, label: string, ph = '') => (
+    <label className="block text-sm"><span className="mb-1 block font-semibold text-black/70">{label}</span>
+      <input className={inp} inputMode="decimal" placeholder={ph} value={f[k]} onChange={(e) => upd(k, e.target.value)} /></label>
+  )
+  const R = (n: number) => 'Rs ' + Math.round(n).toLocaleString('en-PK')
+  const at = (price: number) => ({ perOrder: advProfit(a, price), total: advProfit(a, price) * remaining })
+  const recP = ok ? at(rec) : null
+  return (
+    <section className="space-y-4">
+      <div className={card}>
+        <h2 className="font-bold">1) Product</h2>
+        <select className={inp} value={pid} onChange={(e) => pick(e.target.value)}>
+          <option value="">— apna product chunein (optional) —</option>
+          {products.map((p) => <option key={p.id} value={p.id}>{p.name.trim()}</option>)}
+        </select>
+        <input className={inp} placeholder="Ya product ka naam likhein" value={name} onChange={(e) => setName(e.target.value)} />
+        <label className="block text-sm font-semibold text-black/70">Ya photo se naam pata karwayen
+          <input type="file" accept="image/*" className="mt-1 block" disabled={busy} onChange={(e) => { fromPhoto(e.target.files?.[0]); e.target.value = '' }} />
+        </label>
+        {links.length > 0 && (
+          <div>
+            <p className="mb-1 text-sm font-semibold text-black/70">Market ka bhao dekhein (naye tab mein khulta hai):</p>
+            <div className="flex flex-wrap gap-2">{links.map(([t, u]) => <a key={t} href={u} target="_blank" rel="noopener noreferrer" className="rounded-full bg-sky-100 px-4 py-2 text-sm font-semibold text-sky-800">{t}</a>)}</div>
+          </div>
+        )}
+        <label className="block text-sm"><span className="mb-1 block font-semibold text-black/70">Dusron ki qeematein (3-5, space ya nayi line se alag karein)</span>
+          <textarea className={inp} rows={2} placeholder="1200 1450 1350 990" value={mk} onChange={(e) => setMk(e.target.value)} /></label>
+        {nums.length > 0 && <p className="text-sm">Market: sab se kam <b>{R(nums[0])}</b> · beech wali <b>{R(med)}</b> · sab se zyada <b>{R(nums[nums.length - 1])}</b> ({nums.length} qeematein)</p>}
+      </div>
+
+      <div className={card}>
+        <h2 className="font-bold">2) Aap ka kharcha (is stock ka)</h2>
+        <div className="grid grid-cols-2 gap-3">
+          {row('qty', 'Kitne piece khareede', '10')}
+          {row('unit', 'Ek piece ki qeemat (Rs)', '800')}
+          {row('inbound', 'Mangwane ki shipping (kul Rs)', '1500')}
+          {row('damaged', 'Kitne piece kharab/gum', '1')}
+          {row('other', 'Aur kharcha (kul Rs, optional)')}
+          {row('pack', 'Packing per parcel (Rs)', '30')}
+        </div>
+      </div>
+
+      <div className={card}>
+        <h2 className="font-bold">3) Bechte waqt ka kharcha</h2>
+        <div className="grid grid-cols-2 gap-3">
+          {row('courier', 'Courier kharcha per parcel (Rs)', '250')}
+          {row('fee', 'Customer se delivery charge (Rs)', '250')}
+          {row('ret', 'COD wapsi (%)', '15')}
+          {row('retCourier', 'Wapsi ka courier (khali = barabar)')}
+          {row('ads', 'Ad kharcha per order (Rs)', '0')}
+          {row('target', 'Munafa chahiye per order (Rs)', '300')}
+        </div>
+        <p className="text-xs text-black/50">Delivery charge Rs 5,000 se upar ke order par customer se nahi liya jata (site ka rule). COD wapsi: har 100 mein se kitne parcel wapas aate hain.</p>
+      </div>
+
+      <div className={card}>
+        <h2 className="font-bold">Nateeja</h2>
+        {!ok ? <p className="text-sm text-black/60">Kitne piece, ek piece ki qeemat aur kharab piece bharein, phir nateeja yahan aayega.</p> : (<>
+          <div className="space-y-1 text-sm">
+            <p>Bechne layak piece: <b>{remaining}</b> (kharab: {a.damaged})</p>
+            <p>Ek piece ki asal lagat (shipping + kharab shamil): <b>{R(L)}</b></p>
+            {L > L0 + 0.5 && <p className="text-amber-700">Shipping aur kharab piece ki wajah se har piece par <b>{R(L - L0)}</b> zyada kharcha hai.</p>}
+            <p>Break-even qeemat (na nafa, na nuqsan): <b>{R(up10(be))}</b></p>
+            <p>Aap ke target ({R(advNum(f.target))} munafa) ki qeemat: <b>{R(up10(tg))}</b></p>
+          </div>
+          <div className="rounded-xl bg-green-50 p-3">
+            <p className="text-sm font-semibold text-green-900">Tajweez karda qeemat</p>
+            <p className="text-3xl font-extrabold text-green-700">{R(rec)}</p>
+            {recP && <p className="mt-1 text-sm text-green-900">Munafa per delivered order: <b>{R(recP.perOrder)}</b> · baqi {remaining} piece bikne par kul munafa: <b>{R(recP.total)}</b></p>}
+          </div>
+          {verdict && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{verdict}</p>}
+          {!med && <p className="text-xs text-black/50">Upar dusron ki qeematein likhein to main bata doon ga ke aap ki qeemat market ke andar hai ya nahi.</p>}
+          {advNum(f.current) > 0 && <p className="text-sm">Abhi site par qeemat {R(advNum(f.current))}: munafa per order <b className={advProfit(a, advNum(f.current)) < 0 ? 'text-red-600' : ''}>{R(advProfit(a, advNum(f.current)))}</b></p>}
+          <table className="w-full text-left text-sm">
+            <thead><tr className="text-black/50"><th className="py-1">Qeemat</th><th>Munafa/order</th><th>Kul munafa</th></tr></thead>
+            <tbody>{[up10(be), rec, up10(rec * 1.1), ...(med ? [up10(med)] : [])].filter((v, i, arr) => arr.indexOf(v) === i).sort((x, y) => x - y).map((v) => { const r = at(v); return (
+              <tr key={v} className="border-t border-black/10"><td className="py-1 font-semibold">{R(v)}{v === rec ? ' ⭐' : ''}</td><td className={r.perOrder < 0 ? 'text-red-600' : ''}>{R(r.perOrder)}</td><td className={r.total < 0 ? 'text-red-600' : ''}>{R(r.total)}</td></tr>) })}</tbody>
+          </table>
+        </>)}
+      </div>
+    </section>
+  )
+}
+
 function Admin() {
   const [key, setKey] = useState('')
   const [products, setProducts] = useState<P[] | null>(null)
@@ -409,7 +545,7 @@ function Admin() {
   const [stock, setStock] = useState('20')
   const [feat, setFeat] = useState(true)
   const [f, setF] = useState(empty)
-  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals'>('products')
+  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price'>('products')
   const [orders, setOrders] = useState<P[] | null>(null)
   const [customers, setCustomers] = useState<P[] | null>(null)
   const [reviews, setReviews] = useState<P[] | null>(null)
@@ -546,7 +682,7 @@ function Admin() {
     `COD wasool karna hai: Rs ${cod.toLocaleString()}`, ...(o.notes ? [`Note: ${o.notes}`] : []),
   ].join('\n')
   const copyText = async (t: string) => { try { await navigator.clipboard.writeText(t); setMsg('✅ Copy ho gaya. Ab supplier ke app mein paste karein.') } catch { setMsg('Copy nahi hua, haath se copy kar lein.') } }
-  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals') => {
+  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price') => {
     setTab(t)
     if (t === 'orders' || t === 'sales') loadOrders()
     if (t === 'customers') loadCustomers()
@@ -848,10 +984,11 @@ function Admin() {
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals'] as const).map((t) => (
-              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t}</button>
+            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price'] as const).map((t) => (
+              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t}</button>
             ))}
           </div>
+          {tab === 'price' && <PriceAdvisor products={products || []} ds={ds} api={api} inp={inp} setMsg={setMsg} />}
           {tab === 'orders' && (
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2">
