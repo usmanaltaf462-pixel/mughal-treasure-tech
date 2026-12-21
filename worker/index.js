@@ -57,6 +57,8 @@ const NOTES_SCHEMA = `CREATE TABLE IF NOT EXISTS ai_notes (id INTEGER PRIMARY KE
 const SUBS_SCHEMA = `CREATE TABLE IF NOT EXISTS subscribers (phone10 TEXT PRIMARY KEY, phone TEXT NOT NULL, ts TEXT NOT NULL, ip TEXT)`
 // Dropship: supplier name/phone/link and the supplier's price. Kept in the private database (never in the public products.json).
 const DROPSHIP_SCHEMA = `CREATE TABLE IF NOT EXISTS dropship (product_id TEXT PRIMARY KEY, supplier TEXT, phone TEXT, link TEXT, cost INTEGER NOT NULL, profit INTEGER, updated_at TEXT)`
+const LEADS_SCHEMA = `CREATE TABLE IF NOT EXISTS leads (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, name TEXT, phone TEXT, product TEXT, source TEXT, status TEXT NOT NULL DEFAULT 'new', note TEXT, follow_up TEXT, order_id TEXT)`
+const LEAD_STATUS = ['new', 'pending', 'ordered', 'lost']
 const RATE_SCHEMA = `CREATE TABLE IF NOT EXISTS rate_log (ip TEXT NOT NULL, kind TEXT NOT NULL, ts TEXT NOT NULL)`
 async function tooMany(env, ip, kind, max, windowMs) {
   const since = new Date(Date.now() - windowMs).toISOString()
@@ -87,6 +89,7 @@ async function ensure(env) {
   await env.DB.prepare(NOTES_SCHEMA).run()
   await env.DB.prepare(SUBS_SCHEMA).run()
   await env.DB.prepare(DROPSHIP_SCHEMA).run()
+  await env.DB.prepare(LEADS_SCHEMA).run()
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS visits_day ON visits(day)').run()
   try { await env.DB.prepare('ALTER TABLE orders ADD COLUMN tracking TEXT').run() } catch (e) { /* column already exists */ }
   for (const col of ['ip TEXT', 'flags TEXT', 'phone10 TEXT']) {
@@ -835,6 +838,56 @@ export default {
         await ensure(env)
         const { results } = await env.DB.prepare('SELECT o.*, (SELECT 1 FROM blocked b WHERE b.phone10 = o.phone10) AS blocked FROM orders o ORDER BY created_at DESC LIMIT 500').all()
         return json(results.map(({ ip, ...r }) => ({ ...r, status: r.status === 'shipped' ? 'dispatched' : r.status, items: JSON.parse(r.items || '[]'), flags: JSON.parse(r.flags || '[]'), blocked: !!r.blocked })))
+      }
+      // ----- Leads: chats from Messenger / Marketplace / WhatsApp that are not orders yet -----
+      if (url.pathname === '/api/leads' && req.method === 'GET') {
+        await ensure(env)
+        const { results } = await env.DB.prepare('SELECT * FROM leads ORDER BY updated_at DESC LIMIT 500').all()
+        return json(results)
+      }
+      if (url.pathname === '/api/leads' && req.method === 'POST') {
+        await ensure(env)
+        const b = await req.json()
+        const name = str(b.name, 80).trim()
+        if (!name) return json({ error: 'Customer ka naam likhein' }, 400)
+        const status = LEAD_STATUS.includes(b.status) ? b.status : 'new'
+        const fu = /^\d{4}-\d{2}-\d{2}$/.test(String(b.followUp || '')) ? b.followUp : ''
+        const now = new Date().toISOString()
+        const vals = [name, str(b.phone, 30), str(b.product, 160), str(b.source, 30), status, str(b.note, 500), fu, now]
+        if (b.id) {
+          await env.DB.prepare('UPDATE leads SET name=?, phone=?, product=?, source=?, status=?, note=?, follow_up=?, updated_at=? WHERE id=?').bind(...vals, num(b.id)).run()
+          return json({ ok: true })
+        }
+        const r = await env.DB.prepare('INSERT INTO leads (name, phone, product, source, status, note, follow_up, updated_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)').bind(...vals, now).run()
+        return json({ ok: true, id: r.meta && r.meta.last_row_id })
+      }
+      if (url.pathname === '/api/leads/delete' && req.method === 'POST') {
+        await ensure(env)
+        const b = await req.json()
+        await env.DB.prepare('DELETE FROM leads WHERE id = ?').bind(num(b.id)).run()
+        return json({ ok: true })
+      }
+      if (url.pathname === '/api/leads/order' && req.method === 'POST') {
+        // Turns a chat lead into a real order (status "confirmed"), so it shows up in Orders and can be tracked like any other.
+        await ensure(env)
+        const b = await req.json()
+        const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(num(b.id)).first()
+        if (!lead) return json({ error: 'Lead nahi mili' }, 404)
+        const items = (Array.isArray(b.items) ? b.items : []).slice(0, 20).map((i) => ({ name: str(i.name, 120).trim(), qty: Math.min(Math.max(num(i.qty), 1), 50), unitPrice: num(i.unitPrice), productId: '' }))
+        if (!items.length || items.some((i) => !i.name || !i.unitPrice)) return json({ error: 'Har item ka naam aur qeemat likhein' }, 400)
+        const phone10 = digits(lead.phone)
+        if (!/^3\d{9}$/.test(phone10)) return json({ error: 'Order ke liye sahi mobile number chahiye (jaise 0300 1234567). Lead mein number likh dein.' }, 400)
+        const address = str(b.address, 300).trim()
+        if (address.length < 10) return json({ error: 'Mukammal address likhein' }, 400)
+        if (await env.DB.prepare('SELECT 1 AS x FROM blocked WHERE phone10 = ?').bind(phone10).first()) return json({ error: 'Ye number block hai' }, 400)
+        const subtotal = items.reduce((n, i) => n + i.qty * i.unitPrice, 0)
+        const delivery = num(b.delivery)
+        const id = 'MT-' + Date.now().toString(36).toUpperCase().slice(-6)
+        const notes = str(`[${lead.source || 'Chat'}] ${b.notes || lead.note || ''}`, 300)
+        await env.DB.prepare('INSERT INTO orders (id, created_at, status, name, phone, city, address, notes, items, subtotal, delivery, total, ip, flags, phone10) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .bind(id, new Date().toISOString(), 'confirmed', str(lead.name, 80), str(lead.phone, 30), str(b.city, 60), address, notes, JSON.stringify(items), subtotal, delivery, subtotal + delivery, 'admin', '[]', phone10).run()
+        await env.DB.prepare("UPDATE leads SET status = 'ordered', order_id = ?, updated_at = ? WHERE id = ?").bind(id, new Date().toISOString(), lead.id).run()
+        return json({ ok: true, orderId: id, total: subtotal + delivery })
       }
       if (url.pathname === '/api/dropship' && req.method === 'GET') {
         await ensure(env)

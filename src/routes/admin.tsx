@@ -533,6 +533,147 @@ function PriceAdvisor({ products, ds, api, inp, setMsg }: { products: P[]; ds: R
   )
 }
 
+// ---------- Leads: chats (Messenger / Marketplace / WhatsApp) that are not orders yet ----------
+const LEAD_LABEL: Record<string, string> = { new: 'Naya', pending: 'Intezar', ordered: 'Order ho gaya', lost: 'Chhor diya' }
+const LEAD_COLOR: Record<string, string> = { new: 'bg-sky-100 text-sky-800', pending: 'bg-amber-100 text-amber-800', ordered: 'bg-green-100 text-green-800', lost: 'bg-black/10 text-black/60' }
+const dayStr = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return d.toLocaleDateString('en-CA') }
+const agoText = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 60 ? `${m} min pehle` : m < 1440 ? `${Math.round(m / 60)} ghante pehle` : `${Math.round(m / 1440)} din pehle` }
+const waNumber = (ph: string) => { const d = String(ph).replace(/\D/g, ''); return d.startsWith('92') ? d : d.startsWith('0') ? '92' + d.slice(1) : d.length === 10 ? '92' + d : d }
+const LEAD_TEMPLATES: Array<[string, string]> = [
+  ['Available hai', 'Ji, available hai ✅ Qeemat Rs ___. Cash on Delivery, poore Pakistan mein (2-5 working days), 7-Day Easy Return. Jo dikhaya wohi milay ga.'],
+  ['Order ka tareeqa', 'Order ke liye ye ek saath bhej dein:\n1) Naam\n2) Phone number\n3) Mukammal address\n4) City\n5) Kitne piece\nHum usi waqt confirm kar dein ge 😊'],
+  ['Order confirm', 'Shukriya! Aap ka order confirm ho gaya ✅ Parcel 2-5 working days mein pohanch jaye ga. Dispatch par tracking ID bhej dein ge.'],
+  ['Follow-up', 'Assalam o Alaikum! Kya aap ne order ka faisla kiya? Aaj order karein to kal dispatch kar dein ge. Cash on Delivery hai, koi advance nahi.'],
+]
+function LeadsTab({ api, inp, btn, setMsg }: { api: (path: string, body?: unknown) => Promise<any>; inp: string; btn: string; setMsg: (m: string) => void }) {
+  const [leads, setLeads] = useState<P[] | null>(null)
+  const [filter, setFilter] = useState<'open' | 'due' | 'ordered' | 'lost' | 'all'>('open')
+  const [nf, setNf] = useState({ name: '', phone: '', product: '', source: 'Marketplace', note: '' })
+  const [busy, setBusy] = useState(false)
+  const [ord, setOrd] = useState<P | null>(null)
+  const [of, setOf] = useState<{ address: string; city: string; delivery: string; items: Array<{ name: string; qty: string; price: string }> }>({ address: '', city: '', delivery: '', items: [{ name: '', qty: '1', price: '' }] })
+  const n = (v: string) => Number(String(v).replace(/[^0-9.]/g, '')) || 0
+  const load = async () => { try { setLeads(await api('/api/leads')) } catch (e: any) { setMsg('❌ ' + e.message) } }
+  useEffect(() => { load() }, [])
+  const save = async (l: P, patch: P, done?: string) => {
+    try { await api('/api/leads', { id: l.id, name: l.name, phone: l.phone, product: l.product, source: l.source, status: l.status, note: l.note, followUp: l.follow_up, ...patch }); await load(); if (done) setMsg(done) } catch (e: any) { setMsg('❌ ' + e.message) }
+  }
+  const add = async () => {
+    if (!nf.name.trim()) return setMsg('❌ Customer ka naam likhein.')
+    setBusy(true)
+    try { await api('/api/leads', { ...nf, status: 'new', followUp: '' }); setNf({ ...nf, name: '', phone: '', product: '', note: '' }); await load(); setMsg('✅ Lead save ho gayi.') } catch (e: any) { setMsg('❌ ' + e.message) } finally { setBusy(false) }
+  }
+  const edit = (l: P) => {
+    const name = prompt('Naam', l.name); if (name === null) return
+    const phone = prompt('Phone (0300 1234567)', l.phone || ''); if (phone === null) return
+    const product = prompt('Product / kya chahiye', l.product || ''); if (product === null) return
+    save(l, { name, phone, product })
+  }
+  const openOrder = (l: P) => { setOrd(l); setOf({ address: '', city: '', delivery: '', items: [{ name: l.product || '', qty: '1', price: '' }] }) }
+  const sub = of.items.reduce((t, i) => t + Math.max(1, n(i.qty)) * n(i.price), 0)
+  const delivery = of.delivery.trim() === '' ? (sub >= 5000 ? 0 : 250) : n(of.delivery)
+  const makeOrder = async () => {
+    if (!ord) return; setBusy(true)
+    try {
+      const r = await api('/api/leads/order', { id: ord.id, address: of.address, city: of.city, delivery, items: of.items.filter((i) => i.name.trim() || n(i.price)).map((i) => ({ name: i.name, qty: Math.max(1, n(i.qty)), unitPrice: n(i.price) })) })
+      setMsg(`✅ Order ban gaya: ${r.orderId} (kul Rs ${Number(r.total).toLocaleString('en-PK')}). Orders tab mein dekh lein.`); setOrd(null); await load()
+    } catch (e: any) { setMsg('❌ ' + e.message) } finally { setBusy(false) }
+  }
+  const today = dayStr()
+  const open = (l: P) => l.status === 'new' || l.status === 'pending'
+  const due = (l: P) => open(l) && !!l.follow_up && l.follow_up <= today
+  const all = leads || []
+  const count = { open: all.filter(open).length, due: all.filter(due).length, ordered: all.filter((l) => l.status === 'ordered').length, lost: all.filter((l) => l.status === 'lost').length }
+  const rank = (l: P) => (due(l) ? 0 : l.status === 'pending' ? 1 : l.status === 'new' ? 2 : l.status === 'ordered' ? 3 : 4)
+  const list = all.filter((l) => (filter === 'all' ? true : filter === 'open' ? open(l) : filter === 'due' ? due(l) : l.status === filter)).sort((a, b) => rank(a) - rank(b) || String(b.updated_at).localeCompare(String(a.updated_at)))
+  const chip = (k: typeof filter, label: string, c?: number) => <button key={k} type="button" onClick={() => setFilter(k)} className={'rounded-full px-3 py-1.5 text-sm font-semibold ' + (filter === k ? 'bg-brand-500 text-white' : 'bg-black/5 text-black/70')}>{label}{c !== undefined ? ` (${c})` : ''}</button>
+  const card = 'space-y-3 rounded-2xl border border-black/10 p-4'
+  return (
+    <section className="space-y-4">
+      <div className={card}>
+        <h2 className="font-bold">Nayi chat / lead likhein (10 second)</h2>
+        <div className="grid grid-cols-2 gap-2">
+          <input className={inp} placeholder="Customer ka naam" value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} />
+          <input className={inp} inputMode="tel" placeholder="Phone (agar mila)" value={nf.phone} onChange={(e) => setNf({ ...nf, phone: e.target.value })} />
+        </div>
+        <input className={inp} placeholder="Kya chahiye (jaise QT500 earphones)" value={nf.product} onChange={(e) => setNf({ ...nf, product: e.target.value })} />
+        <div className="grid grid-cols-2 gap-2">
+          <select className={inp} value={nf.source} onChange={(e) => setNf({ ...nf, source: e.target.value })}>{['Marketplace', 'Messenger', 'WhatsApp', 'Instagram', 'Website', 'Dusra'].map((x) => <option key={x}>{x}</option>)}</select>
+          <input className={inp} placeholder="Note (optional)" value={nf.note} onChange={(e) => setNf({ ...nf, note: e.target.value })} />
+        </div>
+        <button className={btn + ' w-full'} disabled={busy} onClick={add}>Lead save karein</button>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {chip('open', 'Khule', count.open)}{chip('due', '⏰ Aaj follow-up', count.due)}{chip('ordered', 'Order ho gaye', count.ordered)}{chip('lost', 'Chhore', count.lost)}{chip('all', 'Sab')}
+      </div>
+
+      {leads === null ? <p className="text-sm text-black/50">Load ho raha hai…</p> : list.length === 0 ? <p className="text-sm text-black/50">Is filter mein koi lead nahi.</p> : list.map((l) => (
+        <div key={l.id} className={card + (due(l) ? ' border-red-300 bg-red-50/40' : '')}>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate font-bold">{l.name}{l.phone ? <span className="font-normal text-black/50"> · {l.phone}</span> : null}</p>
+              <p className="text-sm text-black/70">{l.product || 'Product nahi likha'} <span className="text-black/40">· {l.source}</span></p>
+            </div>
+            <span className={'shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ' + (LEAD_COLOR[l.status] || '')}>{LEAD_LABEL[l.status] || l.status}</span>
+          </div>
+          {l.note && <p className="rounded-lg bg-black/5 px-3 py-2 text-sm">{l.note}</p>}
+          <p className="text-xs text-black/50">Aakhri update {agoText(l.updated_at)}{l.follow_up ? ` · follow-up: ${l.follow_up === today ? 'AAJ' : l.follow_up}` : ''}{l.order_id ? ` · Order ${l.order_id}` : ''}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {(['new', 'pending', 'ordered', 'lost'] as const).map((st) => <button key={st} type="button" disabled={l.status === st} onClick={() => save(l, { status: st })} className={'rounded-full px-3 py-1 text-xs font-semibold ' + (l.status === st ? LEAD_COLOR[st] : 'border border-black/15 text-black/60')}>{LEAD_LABEL[st]}</button>)}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
+            <span className="text-black/50">Follow-up:</span>
+            <button className="text-brand-600" onClick={() => save(l, { followUp: dayStr(0) }, '✅ Aaj ka follow-up laga diya')}>Aaj</button>
+            <button className="text-brand-600" onClick={() => save(l, { followUp: dayStr(1) }, '✅ Kal ka follow-up laga diya')}>Kal</button>
+            <button className="text-brand-600" onClick={() => save(l, { followUp: dayStr(3) }, '✅ 3 din baad ka follow-up laga diya')}>3 din</button>
+            {l.follow_up && <button className="text-black/50" onClick={() => save(l, { followUp: '' })}>Hatayen</button>}
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
+            {l.phone && <a className="text-[#128c4a]" href={`https://wa.me/${waNumber(l.phone)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+            {l.status !== 'ordered' && <button className="text-purple-700" onClick={() => openOrder(l)}>✅ Order bana do</button>}
+            <button className="text-black/60" onClick={() => { const nt = prompt('Note', l.note || ''); if (nt !== null) save(l, { note: nt }) }}>Note</button>
+            <button className="text-black/60" onClick={() => edit(l)}>Edit</button>
+            <button className="text-red-600" onClick={() => { if (confirm(`${l.name} ki lead delete karein?`)) api('/api/leads/delete', { id: l.id }).then(load).catch((e: Error) => setMsg('❌ ' + e.message)) }}>Delete</button>
+          </div>
+        </div>
+      ))}
+
+      <details className={card}>
+        <summary className="cursor-pointer font-bold">Tayyar jawab (tap karke copy)</summary>
+        <div className="mt-3 space-y-2">
+          {LEAD_TEMPLATES.map(([t, txt]) => <button key={t} type="button" className="block w-full rounded-xl border border-black/10 p-3 text-left text-sm" onClick={async () => { try { await navigator.clipboard.writeText(txt); setMsg(`✅ "${t}" copy ho gaya`) } catch { setMsg(txt) } }}><b>{t}</b><br /><span className="whitespace-pre-line text-black/60">{txt}</span></button>)}
+        </div>
+      </details>
+
+      {ord && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-3 sm:items-center">
+          <div className="max-h-[94vh] w-full max-w-md space-y-3 overflow-auto rounded-3xl bg-white p-4">
+            <div className="flex items-center justify-between"><h3 className="font-bold">Order: {ord.name}</h3><button className="text-3xl leading-none text-black/50" onClick={() => setOrd(null)} aria-label="Band karein">×</button></div>
+            {!/^3\d{9}$/.test(String(ord.phone || '').replace(/\D/g, '').slice(-10)) && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Is lead mein sahi mobile number nahi hai. Pehle "Edit" se number likh dein (jaise 0300 1234567).</p>}
+            <textarea className={inp} rows={3} placeholder="Mukammal address" value={of.address} onChange={(e) => setOf({ ...of, address: e.target.value })} />
+            <input className={inp} placeholder="City" value={of.city} onChange={(e) => setOf({ ...of, city: e.target.value })} />
+            {of.items.map((it, i) => (
+              <div key={i} className="grid grid-cols-[1fr_60px_90px] gap-2">
+                <input className={inp} placeholder="Item ka naam" value={it.name} onChange={(e) => setOf({ ...of, items: of.items.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+                <input className={inp} inputMode="numeric" placeholder="Qty" value={it.qty} onChange={(e) => setOf({ ...of, items: of.items.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)) })} />
+                <input className={inp} inputMode="numeric" placeholder="Rs ek ki" value={it.price} onChange={(e) => setOf({ ...of, items: of.items.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)) })} />
+              </div>
+            ))}
+            {of.items.length < 5 && <button type="button" className="text-sm font-semibold text-brand-600" onClick={() => setOf({ ...of, items: [...of.items, { name: '', qty: '1', price: '' }] })}>+ Aur item</button>}
+            <input className={inp} inputMode="numeric" placeholder={`Delivery charge (khali = khud: ${sub >= 5000 ? 'Rs 0' : 'Rs 250'})`} value={of.delivery} onChange={(e) => setOf({ ...of, delivery: e.target.value })} />
+            <p className="text-sm">Items Rs {sub.toLocaleString('en-PK')} + delivery Rs {delivery} = <b>Rs {(sub + delivery).toLocaleString('en-PK')}</b> (Cash on Delivery)</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button className="rounded-full bg-black/5 px-4 py-3 font-semibold" disabled={busy} onClick={() => setOrd(null)}>Cancel</button>
+              <button className={btn} disabled={busy} onClick={makeOrder}>Order banayen</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function Admin() {
   const [key, setKey] = useState('')
   const [products, setProducts] = useState<P[] | null>(null)
@@ -545,7 +686,7 @@ function Admin() {
   const [stock, setStock] = useState('20')
   const [feat, setFeat] = useState(true)
   const [f, setF] = useState(empty)
-  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price'>('products')
+  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads'>('products')
   const [orders, setOrders] = useState<P[] | null>(null)
   const [customers, setCustomers] = useState<P[] | null>(null)
   const [reviews, setReviews] = useState<P[] | null>(null)
@@ -682,7 +823,7 @@ function Admin() {
     `COD wasool karna hai: Rs ${cod.toLocaleString()}`, ...(o.notes ? [`Note: ${o.notes}`] : []),
   ].join('\n')
   const copyText = async (t: string) => { try { await navigator.clipboard.writeText(t); setMsg('✅ Copy ho gaya. Ab supplier ke app mein paste karein.') } catch { setMsg('Copy nahi hua, haath se copy kar lein.') } }
-  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price') => {
+  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads') => {
     setTab(t)
     if (t === 'orders' || t === 'sales') loadOrders()
     if (t === 'customers') loadCustomers()
@@ -984,10 +1125,11 @@ function Admin() {
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price'] as const).map((t) => (
+            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price', 'leads'] as const).map((t) => (
               <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t}</button>
             ))}
           </div>
+          {tab === 'leads' && <LeadsTab api={api} inp={inp} btn={btn} setMsg={setMsg} />}
           {tab === 'price' && <PriceAdvisor products={products || []} ds={ds} api={api} inp={inp} setMsg={setMsg} />}
           {tab === 'orders' && (
             <section className="space-y-3">
