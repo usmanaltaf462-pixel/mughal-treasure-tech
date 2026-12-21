@@ -1060,6 +1060,12 @@ function Admin() {
     if (!(v > 0) || v >= comboRegular(c.productIds)) return setMsg(`❌ Qeemat Rs ${comboRegular(c.productIds)} se kam honi chahiye.`)
     refreshPhoto(c, v)
   }
+  // Ready chat reply with a one-tap order link (customer fills name/address on the site, the order is saved automatically).
+  const copyReply = async (p: P) => {
+    const link = `${location.origin}/checkout?add=${encodeURIComponent(p.slug)}`
+    const text = `Ji, ${String(p.name).trim()} available hai ✅\nQeemat: ${money(curPrice(p))}\nCash on Delivery (2-5 working days), 7-Day Easy Return. Jo dikhaya wohi milay ga.\n\nOrder ke liye ye link kholein, naam aur address likh kar "Place Order" dabayen (1 minute):\n${link}\nKoi sawal ho to WhatsApp: ${SITE.phoneDisplay}`
+    try { await navigator.clipboard.writeText(text); setMsg('✅ Reply copy ho gaya, chat mein paste kar dein.') } catch { setMsg(text) }
+  }
   const copyCombo = async (c: P) => { const u = location.origin + '/product/' + c.slug; try { await navigator.clipboard.writeText(u); setMsg('✅ Combo ka link copy ho gaya.') } catch { setMsg(u) } }
   const edit = (p: P) => {
     setEditing(p)
@@ -1471,6 +1477,7 @@ function Admin() {
                   <select className="mt-1 max-w-full rounded-lg border border-black/15 bg-white px-1.5 py-0.5 text-xs" value={p.categoryId} disabled={busy} onChange={(e) => setCategory(p, e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
                 <div className="flex max-w-[48%] flex-wrap justify-end gap-x-3 gap-y-1">
                 <button className="text-sm font-semibold text-green-700" onClick={() => openShare(p)}>Share</button>
+                <button className="text-sm font-semibold text-[#128c4a]" onClick={() => copyReply(p)}>Reply copy</button>
                 <button className="text-sm font-semibold text-fuchsia-600" disabled={busy} onClick={() => flash(p)}>{flashOn(p) ? 'Flash band' : '⚡ Flash'}</button>
                 <button className="text-sm font-semibold text-brand-600" disabled={busy} onClick={() => edit(p)}>Edit</button>
                 <button className="text-sm font-semibold text-black/60" disabled={busy} onClick={() => toggleHide(p)}>{p.hidden ? 'Show' : 'Hide'}</button>

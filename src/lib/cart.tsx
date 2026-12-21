@@ -23,6 +23,8 @@ interface CartContextValue {
   delivery: number
   total: number
   isOpen: boolean
+  /** True once the saved cart has been read from the browser. */
+  hydrated: boolean
   setOpen: (open: boolean) => void
   add: (productId: string, qty?: number) => void
   setQty: (productId: string, qty: number) => void
@@ -104,13 +106,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       delivery,
       total: subtotal + delivery,
       isOpen,
+      hydrated,
       setOpen,
       add,
       setQty,
       remove,
       clear,
     }
-  }, [lines, isOpen, add, setQty, remove, clear])
+  }, [lines, isOpen, hydrated, add, setQty, remove, clear])
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }

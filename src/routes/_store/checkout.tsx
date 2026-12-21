@@ -1,7 +1,7 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Banknote, Lock } from 'lucide-react'
-import { useState } from 'react'
-import { pakistanCities } from '@/data/catalog'
+import { useEffect, useState } from 'react'
+import { getProductBySlug, pakistanCities } from '@/data/catalog'
 import { useCart } from '@/lib/cart'
 import { formatPKR, img } from '@/lib/format'
 import { orderWaLink } from '@/lib/site'
@@ -9,6 +9,11 @@ import { placeOrder } from '@/lib/orders-local'
 import { OrderSummary } from '@/components/OrderSummary'
 
 export const Route = createFileRoute('/_store/checkout')({
+  // One-tap order link for chats: /checkout?add=<product-slug>&qty=1 puts just that product in the cart.
+  validateSearch: (s: Record<string, unknown>): { add?: string; qty?: number } => ({
+    ...(typeof s.add === 'string' ? { add: s.add } : {}),
+    ...(Number(s.qty) > 0 ? { qty: Math.min(Math.floor(Number(s.qty)), 20) } : {}),
+  }),
   head: () => ({ meta: [{ title: 'Checkout | Mughal Treasure Tech' }, { name: 'robots', content: 'noindex, nofollow' }] }),
   component: Checkout,
 })
@@ -43,8 +48,15 @@ function validate(f: FormState) {
 }
 
 function Checkout() {
-  const { items, subtotal, delivery, total, clear } = useCart()
+  const { items, subtotal, delivery, total, clear, add, setOpen, hydrated } = useCart()
   const navigate = useNavigate()
+  const search = Route.useSearch()
+  useEffect(() => {
+    if (!hydrated || !search.add) return
+    const p = getProductBySlug(search.add)
+    if (p && p.stock > 0) { clear(); add(p.id, search.qty ?? 1); setOpen(false) }
+    navigate({ to: '/checkout', search: {}, replace: true })
+  }, [hydrated, search.add, search.qty])
   const [form, setForm] = useState<FormState>(empty)
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
   const [submitting, setSubmitting] = useState(false)
@@ -84,6 +96,11 @@ function Checkout() {
     window.open(orderWaLink(order), '_blank')
     clear()
     navigate({ to: '/order/$orderId', params: { orderId: order.id } })
+  }
+
+  if (items.length === 0 && !submitting && search.add) {
+    // Opened from a chat link: the product is being put in the cart, don't flash "cart is empty".
+    return <div className="mx-auto max-w-md px-4 py-24 text-center text-ink/60">Order page load ho raha hai…</div>
   }
 
   if (items.length === 0 && !submitting) {
