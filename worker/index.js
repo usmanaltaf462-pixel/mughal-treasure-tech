@@ -467,7 +467,7 @@ function sitemapXml(origin) {
   for (const p of liveCombos()) out.push(u('/product/' + encodeURIComponent(p.slug), '', '0.8'))
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${out.join('\n')}\n</urlset>\n`
 }
-const robotsTxt = (origin) => `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order/\nDisallow: /track\n\nSitemap: ${origin}/sitemap.xml\n`
+const robotsTxt = (origin) => `User-agent: facebookexternalhit\nUser-agent: Facebot\nUser-agent: WhatsApp\nUser-agent: Twitterbot\nAllow: /\nDisallow: /admin\nDisallow: /api/\n\nUser-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order/\nDisallow: /track\n\nSitemap: ${origin}/sitemap.xml\n`
 
 function videoLd(p, origin) {
   const yt = String(p.video).match(/v=([A-Za-z0-9_-]{11})$/)
@@ -478,8 +478,9 @@ function videoLd(p, origin) {
     ...(yt ? { embedUrl: `https://www.youtube.com/embed/${yt[1]}` } : { contentUrl: origin + p.video }),
   }
 }
-async function productPage(req, env, url) {
-  const slug = decodeURIComponent(url.pathname.split('/')[2] || '')
+async function productPage(req, env, url, slugOverride) {
+  // slugOverride: /checkout?add=<slug> order links get the same preview card (photo, name, price) as the product page.
+  const slug = slugOverride || decodeURIComponent(url.pathname.split('/')[2] || '')
   const p = PRODUCTS.find((x) => x.slug === slug && !x.hidden) || liveCombos().find((x) => x.slug === slug)
   if (!p) return env.ASSETS.fetch(req)
   const shell = await env.ASSETS.fetch(new Request(url.origin + '/'))
@@ -530,7 +531,7 @@ async function productPage(req, env, url) {
       },
     ],
   }
-  const ldTag = `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script><link rel="canonical" href="${esc(pageUrl)}">`
+  const ldTag = `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script><link rel="canonical" href="${esc(pageUrl)}">${slugOverride ? '<meta name="robots" content="noindex, follow">' : ''}`
   const tags = `<meta name="description" content="${esc(desc)}"><meta property="og:type" content="product"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${esc(image)}"><meta property="og:image:width" content="${p.ogSquare ? 1080 : 1200}"><meta property="og:image:height" content="${p.ogSquare ? 1080 : 630}"><meta property="og:url" content="${esc(url.origin + '/product/' + p.slug)}"><meta property="og:site_name" content="Mughal Treasure Tech"><meta name="twitter:card" content="summary_large_image">${ldTag}`
   return new HTMLRewriter()
     .on('title', { element(e) { e.setInnerContent(title) } })
@@ -598,6 +599,9 @@ export default {
     }
     if (url.pathname === '/sitemap.xml' && req.method === 'GET') return new Response(sitemapXml(url.origin), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
     if (url.pathname === '/meta-catalog.csv' && req.method === 'GET') return new Response(metaCatalogCsv(url.origin), { headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'public, max-age=900' } })
+    if (url.pathname === '/checkout' && url.searchParams.get('add') && req.method === 'GET') {
+      try { return await productPage(req, env, url, url.searchParams.get('add')) } catch (e) { return env.ASSETS.fetch(req) }
+    }
     if (url.pathname === '/robots.txt' && req.method === 'GET') return new Response(robotsTxt(url.origin), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
     if (req.method === 'GET' && (url.pathname === '/' || SEO_PAGES[url.pathname])) {
       try { return await pageSeo(env, url) } catch (e) { return env.ASSETS.fetch(req) }
