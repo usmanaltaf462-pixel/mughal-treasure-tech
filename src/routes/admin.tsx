@@ -1166,7 +1166,7 @@ function Admin() {
               </div>
               {(orders || []).filter((o) => !onlyFlagged || o.flags?.length).map((o) => (
                 <div key={o.id} className={'space-y-1 rounded-2xl border p-3 text-sm ' + (o.flags?.length ? 'border-red-300 bg-red-50/40' : 'border-black/10')}>
-                  <div className="flex justify-between font-semibold"><span>{o.id}</span><span>Rs {o.total.toLocaleString()}</span></div>
+                  <div className="flex justify-between font-semibold"><span>{o.id}{(() => { const m = String(o.notes || '').match(/^\[([^\]]+)\]/); return m ? <span className={'ml-2 rounded-full px-2 py-0.5 text-xs font-bold ' + (m[1] === 'Chat bot' ? 'bg-purple-100 text-purple-800' : 'bg-sky-100 text-sky-800')}>{m[1] === 'Chat bot' ? '🤖 Chat bot' : m[1]}</span> : null })()}</span><span>Rs {o.total.toLocaleString()}</span></div>
                   <div className="text-black/50">{new Date(o.created_at).toLocaleString()}</div>
                   <div>{o.name} · <a className="text-brand-600" href={'tel:' + o.phone}>{o.phone}</a> · <a className="text-brand-600" href={wa(o.phone)}>WhatsApp</a></div>
                   <div>{o.address}, {o.city}</div>
