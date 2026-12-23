@@ -45,6 +45,11 @@ export function placeOrder(order: Omit<PlacedOrder, 'id' | 'createdAt' | 'status
   return full
 }
 
+/** Keep an order the server already created (chat bot) so the confirmation and Track pages can show it. */
+export function storeOrder(order: PlacedOrder) {
+  localStorage.setItem(KEY, JSON.stringify([order, ...readAll().filter((o) => o.id !== order.id)].slice(0, 20)))
+}
+
 export function getPlacedOrder(id: string) {
   return readAll().find((o) => o.id === id) ?? null
 }

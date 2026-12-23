@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { SITE } from '@/lib/site'
 
@@ -688,6 +688,7 @@ function Admin() {
   const [f, setF] = useState(empty)
   const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads'>('products')
   const [orders, setOrders] = useState<P[] | null>(null)
+  const knownNew = useRef<number | null>(null)
   const [customers, setCustomers] = useState<P[] | null>(null)
   const [reviews, setReviews] = useState<P[] | null>(null)
   const [q, setQ] = useState('')
@@ -796,6 +797,26 @@ function Admin() {
     setNotes((notes || []).filter((x) => x.id !== n.id)); setMsg('✅ Hata diya')
   })
   const loadChats = () => run('Chats load ho rahe hain…', async () => { setChats(await api('/api/admin-chats')); setMsg('') })
+  // New-order alert: while the admin page is open, check every minute; beep + banner + count on the Orders tab when a new one arrives.
+  const pollOrders = async () => {
+    try {
+      const list: P[] = await api('/api/orders'); setOrders(list)
+      const n = list.filter((o) => o.status === 'new').length
+      if (knownNew.current !== null && n > knownNew.current) {
+        setMsg(`🔔 ${n - knownNew.current} naya order aaya! Orders tab dekhein.`)
+        try { const AC = (window as any).AudioContext || (window as any).webkitAudioContext; const c = new AC(); const o = c.createOscillator(); const g = c.createGain(); o.frequency.value = 880; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.25, c.currentTime); o.start(); o.stop(c.currentTime + 0.4); navigator.vibrate?.(250) } catch { /* sound is optional */ }
+      }
+      knownNew.current = n
+      document.title = n ? `(${n}) Admin - Mughal Treasure Tech` : 'Admin - Mughal Treasure Tech'
+    } catch { /* offline: try again next minute */ }
+  }
+  useEffect(() => {
+    if (!products) return
+    pollOrders()
+    const t = setInterval(pollOrders, 60000)
+    return () => clearInterval(t)
+  }, [!!products])
+  const newOrders = (orders || []).filter((o) => o.status === 'new').length
   const loadOrders = () => run('Orders load ho rahe hain…', async () => { setOrders(await api('/api/orders')); setMsg('') })
   const loadCustomers = () => run('Customers load ho rahe hain…', async () => { setCustomers(await api('/api/customers')); setMsg('') })
   const loadReviews = () => run('Reviews load ho rahe hain…', async () => { setReviews(await api('/api/admin-reviews')); setMsg('') })
@@ -1063,7 +1084,7 @@ function Admin() {
   // Ready chat reply with a one-tap order link (customer fills name/address on the site, the order is saved automatically).
   const copyReply = async (p: P) => {
     const link = `${location.origin}/checkout?add=${encodeURIComponent(p.slug)}`
-    const text = `Ji, ${String(p.name).trim()} available hai ✅\nQeemat: ${money(curPrice(p))}\nCash on Delivery (2-5 working days), 7-Day Easy Return. Jo dikhaya wohi milay ga.\n\nOrder ke liye ye link kholein, naam aur address likh kar "Place Order" dabayen (1 minute):\n${link}\nKoi sawal ho to WhatsApp: ${SITE.phoneDisplay}`
+    const text = `Ji, ${String(p.name).trim()} available hai ✅\nQeemat: ${money(curPrice(p))}\nCash on Delivery (2-5 working days), 7-Day Easy Return. Jo dikhaya wohi milay ga.\n\nOrder ke liye ye link kholein, naam aur address likh kar "Place Order" dabayen (1 minute):\n${link}\n\nSawal poochna ho ya chat par order dena ho (awaaz se bhi): ${location.origin}/product/${encodeURIComponent(p.slug)}?chat=1\nWhatsApp: ${SITE.phoneDisplay}`
     try { await navigator.clipboard.writeText(text); setMsg('✅ Reply copy ho gaya, chat mein paste kar dein.') } catch { setMsg(text) }
   }
   const copyCombo = async (c: P) => { const u = location.origin + '/product/' + c.slug; try { await navigator.clipboard.writeText(u); setMsg('✅ Combo ka link copy ho gaya.') } catch { setMsg(u) } }
@@ -1132,7 +1153,7 @@ function Admin() {
         <>
           <div className="flex flex-wrap gap-2">
             {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price', 'leads'] as const).map((t) => (
-              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t}</button>
+              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t}{t === 'orders' && newOrders > 0 ? <span className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{newOrders}</span> : null}</button>
             ))}
           </div>
           {tab === 'leads' && <LeadsTab api={api} inp={inp} btn={btn} setMsg={setMsg} />}
