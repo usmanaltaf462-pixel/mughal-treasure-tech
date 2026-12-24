@@ -44,6 +44,8 @@ export interface Product {
   hidden?: boolean
   /** Set only on a combo deal, which behaves like a product with its own page and price. */
   combo?: { items: Array<{ id: string; name: string; slug: string }> }
+  /** Facts + FAQ the product chat bot uses to answer customers (specs, battery, box contents, warranty…). */
+  botInfo?: string
   /** YouTube watch link or an uploaded /vid/xxx.mp4 file. */
   video?: string | null
   createdAt: string

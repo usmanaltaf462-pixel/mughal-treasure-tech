@@ -8,7 +8,7 @@ export const Route = createFileRoute('/admin')({
 })
 
 type P = Record<string, any>
-const empty = { name: '', nameUr: '', shortDescription: '', description: '', highlights: '' }
+const empty = { name: '', nameUr: '', shortDescription: '', description: '', highlights: '', botInfo: '' }
 
 // ---------- Share card (WhatsApp Status / Facebook post) ----------
 const loadImg = (src: string) => new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src })
@@ -674,6 +674,31 @@ function LeadsTab({ api, inp, btn, setMsg }: { api: (path: string, body?: unknow
   )
 }
 
+/** Facts the product chat bot may use. The owner can paste supplier text and let AI turn it into a clean fact sheet + FAQ (only from that text). */
+function BotInfoField({ value, setValue, name, api, setMsg, inp }: { value: string; setValue: (v: string) => void; name: string; api: (path: string, body?: unknown) => Promise<any>; setMsg: (m: string) => void; inp: string }) {
+  const [paste, setPaste] = useState('')
+  const [busy, setBusy] = useState(false)
+  const make = async () => {
+    setBusy(true); setMsg('AI facts nikaal raha hai (10-30 second)…')
+    try { const d = await api('/api/botinfo', { name, text: paste }); setValue((value.trim() ? value.trim() + '\n\n' : '') + d.info); setPaste(''); setMsg('✅ Maloomat tayyar. Check kar lein, ghalat line hata dein.') } catch (e: any) { setMsg('❌ ' + e.message) } finally { setBusy(false) }
+  }
+  return (
+    <div className="space-y-2 rounded-xl border border-purple-200 bg-purple-50/40 p-3">
+      <div className="text-sm font-semibold">🤖 Chat bot ke liye product ki maloomat</div>
+      <p className="text-xs text-black/60">Bot customer ko isi se jawab deta hai (battery, box mein kya, colour, warranty, compatibility). Sirf wohi likhein jo sach ho. Jo yahan nahi hoga, bot "pata nahi" kahe ga aur sawal Chats tab mein nazar aaye ga.</p>
+      <textarea className={inp} rows={7} placeholder={'Battery: …\nPlaytime: …\nCharging: …\nColours: …\nBox mein: …\nWarranty: …\nCompatibility: …\n\nFAQ:\nQ: … A: …'} value={value} maxLength={4000} onChange={(e) => setValue(e.target.value)} />
+      <details>
+        <summary className="cursor-pointer text-sm font-semibold text-purple-700">Supplier/HHC ka text paste karein, AI facts bana de</summary>
+        <div className="mt-2 space-y-2">
+          <textarea className={inp} rows={5} placeholder="Supplier ke product page ya box ka text yahan paste karein (kam az kam 2-3 lines)" value={paste} maxLength={6000} onChange={(e) => setPaste(e.target.value)} />
+          <button type="button" className="w-full rounded-full bg-purple-600 px-4 py-2.5 font-semibold text-white disabled:opacity-50" disabled={busy || paste.trim().length < 40} onClick={make}>✨ Is se facts aur FAQ banayen</button>
+          <p className="text-xs text-black/50">AI sirf aap ke paste kiye hue text se likhta hai, apni taraf se kuch nahi jorta.</p>
+        </div>
+      </details>
+    </div>
+  )
+}
+
 function Admin() {
   const [key, setKey] = useState('')
   const [products, setProducts] = useState<P[] | null>(null)
@@ -901,7 +926,7 @@ function Admin() {
     const nm = f.name.trim()
     if (!nm && !imgs.length) throw new Error('Pehle product ka naam likhein ya photo select karein')
     const d = await api('/api/describe', { name: nm, details, image: nm ? undefined : imgs[0], hint: (cats.find((c) => c.id === cat)?.name || 'product').toLowerCase() })
-    setF({ name: d.name || f.name, nameUr: d.nameUr || f.nameUr, shortDescription: d.shortDescription, description: d.description, highlights: d.highlights.join('\n') })
+    setF({ ...f, name: d.name || f.name, nameUr: d.nameUr || f.nameUr, shortDescription: d.shortDescription, description: d.description, highlights: d.highlights.join('\n') })
     setMsg('✅ Tayyar. Ab check karke edit kar lein.')
   })
   const commit = (list: P[], images: Record<string, string> = {}, done: string, newCats?: P[], videos: Record<string, string> = {}) => {
@@ -952,6 +977,7 @@ function Admin() {
       images: imgs.map((_, i) => `/img/${slug}-${i + 1}.webp`),
       shortDescription: f.shortDescription, description: f.description,
       highlights: f.highlights.split('\n').map((s) => s.trim()).filter(Boolean),
+      ...(f.botInfo.trim() ? { botInfo: f.botInfo.trim() } : {}),
       price: Number(price), salePrice: sale ? Number(sale) : null, stock: Number(stock) || 0,
       rating: 0, reviews: 0, featured: feat, isNew: true, createdAt: new Date().toISOString().slice(0, 10),
       ...(video ? { video } : {}),
@@ -1090,7 +1116,7 @@ function Admin() {
   const copyCombo = async (c: P) => { const u = location.origin + '/product/' + c.slug; try { await navigator.clipboard.writeText(u); setMsg('✅ Combo ka link copy ho gaya.') } catch { setMsg(u) } }
   const edit = (p: P) => {
     setEditing(p)
-    setEf({ name: p.name || '', nameUr: p.nameUr || '', categoryId: p.categoryId, price: String(p.price ?? ''), sale: p.salePrice ? String(p.salePrice) : '', stock: String(p.stock ?? 0), shortDescription: p.shortDescription || '', description: p.description || '', highlights: (p.highlights || []).join('\n') })
+    setEf({ botInfo: p.botInfo || '', name: p.name || '', nameUr: p.nameUr || '', categoryId: p.categoryId, price: String(p.price ?? ''), sale: p.salePrice ? String(p.salePrice) : '', stock: String(p.stock ?? 0), shortDescription: p.shortDescription || '', description: p.description || '', highlights: (p.highlights || []).join('\n') })
     const r = ds[p.id]; setDsEdit(r ? { on: true, supplier: r.supplier || '', phone: r.phone || '', link: r.link || '', cost: String(r.cost), profit: String(r.profit || 0) } : emptyDs)
     setEKeep([...(p.images || [])]); setENew([]); setEDetails(''); setEVidUrl(''); setEVidFile(null); setEVidSaved(p.video || null)
   }
@@ -1127,9 +1153,11 @@ function Admin() {
       ...p, name, nameUr: String(ef.nameUr || '').trim() || name, categoryId: ef.categoryId, price: np, salePrice: ns, stock: nk,
       shortDescription: String(ef.shortDescription || '').trim(), description: String(ef.description || '').trim(),
       highlights: String(ef.highlights || '').split('\n').map((x) => x.trim()).filter(Boolean),
+      botInfo: String(ef.botInfo || '').trim(),
       images: [...eKeep, ...newPaths],
     }
     if (video) next.video = video; else delete next.video
+    if (!next.botInfo) delete next.botInfo
     next.drop = eff(next) === eff(p) ? (p.drop ?? null) : eff(next) < eff(p) ? { from: eff(p), at: new Date().toISOString() } : null
     try { const ob = await makeOgCard(next, eNew[0] || next.images[0]); images[`public/img/og-${p.slug}.jpg`] = await blobToB64(ob); next.og = `/img/og-${p.slug}.jpg` } catch { /* link preview picture is optional */ }
     if (!p.metaImage || next.images[0] !== p.images[0]) {
@@ -1264,11 +1292,12 @@ function Admin() {
               <h2 className="font-bold">AI chat ke sawal ({chats?.length ?? 0})</h2>
               <p className="text-xs text-black/50">Yahan dekhein ke customers kya poochte hain aur AI ne kya jawab diya. Agar koi jawab ghalat ho to mujhe bata dein, main AI ki hidayat theek kar dunga.</p>
               {(chats || []).map((c, i) => (
-                <div key={i} className="space-y-1 rounded-2xl border border-black/10 p-3 text-sm">
-                  <div className="text-xs text-black/40">{new Date(c.ts).toLocaleString()}</div>
+                <div key={i} className={'space-y-1 rounded-2xl border p-3 text-sm ' + (String(c.q).startsWith('❓') ? 'border-amber-400 bg-amber-50' : 'border-black/10')}>
+                  <div className="text-xs text-black/40">{new Date(c.ts).toLocaleString()}{String(c.q).startsWith('❓') && <b className="ml-2 text-amber-700">Bot jawab nahi de saka</b>}</div>
                   <div><b>Sawal:</b> {c.q}</div>
                   <div className="whitespace-pre-line text-black/70"><b>Jawab:</b> {c.a}</div>
-                  <button className="text-sm font-semibold text-brand-600" onClick={() => { setNoteQ(c.q); setNoteA(''); go('teach') }}>Sahi jawab likhein</button>
+                  <button className="text-sm font-semibold text-brand-600" onClick={() => { setNoteQ(String(c.q).replace(/^❓\s*/, '').replace(/^\[order chat[^\]]*\]\s*/, '')); setNoteA(''); go('teach') }}>Sahi jawab likhein (sab ke liye)</button>
+                  {(() => { const m = String(c.q).match(/\[order chat:([^\]]+)\]/); const pr = m && (products || []).find((x) => x.slug === m[1]); return pr ? <button className="ml-4 text-sm font-semibold text-purple-700" onClick={() => { go('products'); edit(pr); setMsg('Is product ki "Chat bot ki maloomat" mein jawab jod dein.') }}>Is product ki maloomat mein jodein</button> : null })()}
                 </div>
               ))}
               {chats && !chats.length && <p className="text-black/50">Abhi kisi ne chat nahi ki.</p>}
@@ -1471,6 +1500,7 @@ function Admin() {
             <input className={inp} placeholder="Chhoti description" value={f.shortDescription} onChange={(e) => setF({ ...f, shortDescription: e.target.value })} />
             <textarea className={inp} rows={4} placeholder="Description" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
             <textarea className={inp} rows={4} placeholder="Features (har line mein ek)" value={f.highlights} onChange={(e) => setF({ ...f, highlights: e.target.value })} />
+            <BotInfoField value={f.botInfo} setValue={(v) => setF({ ...f, botInfo: v })} name={f.name} api={api} setMsg={setMsg} inp={inp} />
             <VideoField url={vidUrl} setUrl={setVidUrl} file={vidFile} setFile={setVidFile} onError={setMsg} inp={inp} />
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={feat} onChange={(e) => setFeat(e.target.checked)} /> Home page par Featured mein dikhayen</label>
             <button className={btn} disabled={busy} onClick={publish}>Publish</button>
@@ -1534,6 +1564,7 @@ function Admin() {
             <input className={inp} placeholder="Chhoti description" value={ef.shortDescription} onChange={(e) => setEf({ ...ef, shortDescription: e.target.value })} />
             <textarea className={inp} rows={9} placeholder="Description" value={ef.description} onChange={(e) => setEf({ ...ef, description: e.target.value })} />
             <textarea className={inp} rows={5} placeholder="Features (har line mein ek)" value={ef.highlights} onChange={(e) => setEf({ ...ef, highlights: e.target.value })} />
+            <BotInfoField value={ef.botInfo || ''} setValue={(v) => setEf({ ...ef, botInfo: v })} name={String(ef.name || '')} api={api} setMsg={setMsg} inp={inp} />
             <div className="space-y-2 rounded-xl border border-black/10 p-3">
               <div className="text-sm font-semibold">Photos</div>
               <div className="flex flex-wrap gap-2">
