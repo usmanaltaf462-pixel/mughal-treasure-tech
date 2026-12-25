@@ -45,7 +45,7 @@ export function ChatWidget() {
     return () => window.removeEventListener('mt-open-chat', openIt)
   }, [])
   // A chat link (…/product/slug?chat=1) opens the assistant straight away.
-  useEffect(() => { if (orderMode && new URLSearchParams(window.location.search).get('chat') === '1') setOpen(true) }, [slug])
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('chat') === '1') setOpen(true) }, [slug])
   // New product page = fresh conversation.
   useEffect(() => { setMsgs([]); setDraft(null) }, [slug])
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [msgs, busy, open, draft])
