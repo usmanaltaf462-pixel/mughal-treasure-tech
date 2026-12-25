@@ -12,6 +12,22 @@
   ],
   "combos": [
     {
+      "id": "cb-s71g6",
+      "slug": "combo-cool-deal-s71g6",
+      "title": "COOL DEAL",
+      "titleUr": "",
+      "productIds": [
+        "p-1797786504130",
+        "p-1796314873225"
+      ],
+      "price": 1350,
+      "image": "/img/combo-cb-s71g6-71gc.jpg",
+      "look": "clean",
+      "active": true,
+      "endsAt": "2026-12-27T09:21:39.606Z",
+      "createdAt": "2026-12-25"
+    },
+    {
       "id": "cb-q6kwa",
       "slug": "combo-stock-clearance-offer-q6kwa",
       "title": "Stock clearance offer",
