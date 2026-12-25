@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { SITE } from '@/lib/site'
+import { DEFAULT_HIJRI_OFFSET, hijriText } from '@/lib/calendar'
 
 export const Route = createFileRoute('/admin')({
   head: () => ({ meta: [{ title: 'Admin — Mughal Treasure Tech' }, { name: 'robots', content: 'noindex,nofollow' }] }),
@@ -737,6 +738,7 @@ function Admin() {
   const [details, setDetails] = useState('')
   const [ds, setDs] = useState<Record<string, P>>({})
   const [views, setViews] = useState<Record<string, P> | null>(null)
+  const [hOff, setHOff] = useState<number | null>(null)
   const [sortBy, setSortBy] = useState<'new' | 'views'>('new')
   const [dsNew, setDsNew] = useState<DsForm>(emptyDs)
   const [dsEdit, setDsEdit] = useState<DsForm>(emptyDs)
@@ -793,7 +795,7 @@ function Admin() {
     try { localStorage.setItem('adminKey', key); localStorage.setItem('mt-owner', '1') } catch { /* ignore */ }
     const cs: P[] = await api('/api/categories')
     setCats(cs); setCat((c) => (cs.some((x) => x.id === c) ? c : cs[0]?.id || c))
-    setProducts(await api('/api/products')); setMsg(''); loadDs(); loadViews()
+    setProducts(await api('/api/products')); setMsg(''); loadDs(); loadViews(); loadHijri()
   })
   const toggleBlock = (o: P) => confirm(o.blocked ? 'Is number ko unblock karein?' : `${o.phone} ko block karein? Is number ke aage ke orders khud "cancelled" mark ho jayenge (customer ko pata nahi chalega).`) && run('Update ho raha hai…', async () => {
     await api(o.blocked ? '/api/unblock' : '/api/block', { phone: o.phone })
@@ -845,6 +847,8 @@ function Admin() {
   const loadOrders = () => run('Orders load ho rahe hain…', async () => { setOrders(await api('/api/orders')); setMsg('') })
   const loadCustomers = () => run('Customers load ho rahe hain…', async () => { setCustomers(await api('/api/customers')); setMsg('') })
   const loadReviews = () => run('Reviews load ho rahe hain…', async () => { setReviews(await api('/api/admin-reviews')); setMsg('') })
+  const loadHijri = async () => { try { const r = await fetch('/api/site-settings', { cache: 'no-store' }); const d = await r.json(); setHOff(typeof d.hijriOffset === 'number' ? d.hijriOffset : DEFAULT_HIJRI_OFFSET) } catch { setHOff(DEFAULT_HIJRI_OFFSET) } }
+  const setHijri = async (v: number) => { try { await api('/api/site-settings', { hijriOffset: v }); setHOff(v); setMsg('✅ Islami date badal gayi (website par 5 minute tak mein nazar aaye gi).') } catch (e: any) { setMsg('❌ ' + e.message) } }
   const loadViews = async () => { try { setViews(await api('/api/product-views')) } catch { /* views are optional */ } }
   const loadStats = () => run('Visitors load ho rahe hain…', async () => { setStats(await api('/api/stats')); setMsg('') })
   const loadDs = async () => {
@@ -1480,6 +1484,16 @@ function Admin() {
             </section>
           )}
           {tab === 'products' && (<>
+          <section className="space-y-2 rounded-2xl border border-black/10 p-4">
+            <h2 className="font-bold">📅 Website par Islami date</h2>
+            <p className="text-lg font-bold" dir="rtl">{hOff !== null ? hijriText(new Date(), hOff) : '…'}</p>
+            <p className="text-xs text-black/60">Pakistan mein chand ke hisaab se aksar Islami date Saudi se 1 din peeche hoti hai. Agar aaj ki date aap ke Pakistan ke calendar se alag ho to neeche ke button se 1 din aage ya peeche karein.</p>
+            <div className="flex items-center gap-2">
+              <button className="rounded-full bg-black/5 px-4 py-2 font-semibold disabled:opacity-40" disabled={hOff === null || hOff <= -2} onClick={() => setHijri((hOff ?? 0) - 1)}>− 1 din peeche</button>
+              <span className="text-sm text-black/60">({hOff !== null && hOff > 0 ? '+' : ''}{hOff ?? '…'})</span>
+              <button className="rounded-full bg-black/5 px-4 py-2 font-semibold disabled:opacity-40" disabled={hOff === null || hOff >= 2} onClick={() => setHijri((hOff ?? 0) + 1)}>+ 1 din aage</button>
+            </div>
+          </section>
           <section className="space-y-3 rounded-2xl border border-black/10 p-4">
             <h2 className="font-bold">Naya product</h2>
             <input type="file" accept="image/*" multiple onChange={(e) => pick(e.target.files)} />

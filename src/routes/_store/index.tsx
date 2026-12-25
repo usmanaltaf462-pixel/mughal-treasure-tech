@@ -6,6 +6,7 @@ import { Countdown } from '@/components/Countdown'
 import { categories, dropActive, flashActive, getCombos, products } from '@/data/catalog'
 import type { Product } from '@/data/catalog'
 import { img } from '@/lib/format'
+import { DateStrip } from '@/components/DateStrip'
 import { SITE, waLink } from '@/lib/site'
 
 export const Route = createFileRoute('/_store/')({
@@ -250,6 +251,7 @@ function Home() {
 
   return (
     <div className="space-y-3 pb-6 pt-2 md:space-y-4">
+      <DateStrip />
       <Hero />
       <CategoryIcons hasFlash={flash.length > 0} />
 

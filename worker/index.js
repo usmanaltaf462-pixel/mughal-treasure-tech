@@ -53,6 +53,7 @@ async function hashIp(ip) {
   return [...new Uint8Array(b)].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('')
 }
 const CHAT_SCHEMA = `CREATE TABLE IF NOT EXISTS chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, ip TEXT, q TEXT, a TEXT)`
+const SETTINGS_SCHEMA = `CREATE TABLE IF NOT EXISTS site_settings (k TEXT PRIMARY KEY, v TEXT)`
 const NOTES_SCHEMA = `CREATE TABLE IF NOT EXISTS ai_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, q TEXT NOT NULL, a TEXT NOT NULL, ts TEXT)`
 const SUBS_SCHEMA = `CREATE TABLE IF NOT EXISTS subscribers (phone10 TEXT PRIMARY KEY, phone TEXT NOT NULL, ts TEXT NOT NULL, ip TEXT)`
 // Dropship: supplier name/phone/link and the supplier's price. Kept in the private database (never in the public products.json).
@@ -87,6 +88,7 @@ async function ensure(env) {
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS rate_ip_kind ON rate_log(ip, kind, ts)').run()
   await env.DB.prepare(CHAT_SCHEMA).run()
   await env.DB.prepare(NOTES_SCHEMA).run()
+  await env.DB.prepare(SETTINGS_SCHEMA).run()
   await env.DB.prepare(SUBS_SCHEMA).run()
   await env.DB.prepare(DROPSHIP_SCHEMA).run()
   await env.DB.prepare(LEADS_SCHEMA).run()
@@ -705,6 +707,12 @@ export default {
         return json({ ok: true })
       } catch (e) { return json({ error: 'Kuch masla aa gaya, dobara try karein.' }, 400) }
     }
+    if (url.pathname === '/api/site-settings' && req.method === 'GET') {
+      // Public: only the Islamic-date adjustment the owner sets in admin (Pakistan often starts a month a day after Saudi Arabia).
+      let off = -1
+      try { await ensure(env); const r = await env.DB.prepare("SELECT v FROM site_settings WHERE k = 'hijriOffset'").first(); if (r && r.v !== undefined && r.v !== null) off = Math.max(-2, Math.min(2, Number(r.v) || 0)) } catch (e) { /* default */ }
+      return new Response(JSON.stringify({ hijriOffset: off }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' } })
+    }
     if (url.pathname === '/api/hit' && req.method === 'POST') {
       try {
         const ua = req.headers.get('user-agent') || ''
@@ -938,6 +946,14 @@ export default {
         return json(results.map(({ ip, ...r }) => ({ ...r, status: r.status === 'shipped' ? 'dispatched' : r.status, items: JSON.parse(r.items || '[]'), flags: JSON.parse(r.flags || '[]'), blocked: !!r.blocked })))
       }
       // ----- Leads: chats from Messenger / Marketplace / WhatsApp that are not orders yet -----
+      if (url.pathname === '/api/site-settings' && req.method === 'POST') {
+        await ensure(env)
+        const b = await req.json()
+        const off = Math.max(-2, Math.min(2, Math.round(Number(b.hijriOffset))))
+        if (!Number.isFinite(off)) return json({ error: 'Galat qeemat' }, 400)
+        await env.DB.prepare("INSERT INTO site_settings (k, v) VALUES ('hijriOffset', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(off)).run()
+        return json({ ok: true, hijriOffset: off })
+      }
       if (url.pathname === '/api/leads' && req.method === 'GET') {
         await ensure(env)
         const { results } = await env.DB.prepare('SELECT * FROM leads ORDER BY updated_at DESC LIMIT 500').all()
