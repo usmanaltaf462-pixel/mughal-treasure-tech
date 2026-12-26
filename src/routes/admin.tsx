@@ -700,6 +700,115 @@ function BotInfoField({ value, setValue, name, api, setMsg, inp }: { value: stri
   )
 }
 
+// ---------- Business Coach: where is the problem and what to do this week (from the shop's real numbers) ----------
+const COACH_LEVEL: Record<string, string> = { red: 'border-red-400 bg-red-50', amber: 'border-amber-400 bg-amber-50', green: 'border-green-500 bg-green-50' }
+const COACH_ICON: Record<string, string> = { red: '🔴', amber: '🟠', green: '🟢' }
+function CoachTab({ api, products, edit, setMsg, inp, btn }: { api: (path: string, body?: unknown) => Promise<any>; products: P[]; edit: (p: P) => void; setMsg: (m: string) => void; inp: string; btn: string }) {
+  const [r, setR] = useState<P | null>(null)
+  const [q, setQ] = useState('')
+  const [ans, setAns] = useState('')
+  const [busy, setBusy] = useState(false)
+  const load = async () => { setR(null); try { setR(await api('/api/coach')) } catch (e: any) { setMsg('❌ ' + e.message) } }
+  useEffect(() => { load() }, [])
+  const ask = async (text?: string) => {
+    const question = (text ?? q).trim(); if (question.length < 3) return setMsg('❌ Sawal likhein.')
+    setQ(question); setBusy(true); setAns('')
+    try { setAns((await api('/api/coach-chat', { question })).answer) } catch (e: any) { setMsg('❌ ' + e.message) } finally { setBusy(false) }
+  }
+  const open = (id: string) => { const p = products.find((x) => x.id === id); if (p) edit(p) }
+  const card = 'space-y-2 rounded-2xl border border-black/10 p-4'
+  const n = r?.numbers
+  const stat = (label: string, value: string, sub?: string) => (
+    <div className="rounded-xl bg-black/5 p-3"><div className="text-xs text-black/50">{label}</div><div className="text-lg font-extrabold">{value}</div>{sub && <div className="text-xs text-black/50">{sub}</div>}</div>
+  )
+  return (
+    <section className="space-y-4">
+      <div className="rounded-2xl bg-purple-50 p-4 text-sm text-purple-900">🩺 <b>Business Coach</b> aap ki site ke asli numbers (visitors, orders, stock, chats) dekh kar batata hai ke masla kahan hai aur is hafte kya karna hai. Pehle 1-2 mahine sale na hona naye store ke liye aam hai, aur is ka hal chhote, tay shuda qadam hain.</div>
+      {!r ? <p className="text-sm text-black/50">Hisaab ho raha hai…</p> : (<>
+        {r.todo.length > 0 && (
+          <div className={card + ' border-brand-500 bg-orange-50'}>
+            <h2 className="font-bold">✅ Aaj ke 3 kaam</h2>
+            <ol className="list-decimal space-y-1 pl-5 text-sm">{r.todo.map((t: string, i: number) => <li key={i}>{t}</li>)}</ol>
+          </div>
+        )}
+        <div className={card}>
+          <div className="flex items-center justify-between"><h2 className="font-bold">📊 Aap ke numbers</h2><button className="text-sm font-semibold text-brand-600" onClick={load}>🔄 Naya hisaab</button></div>
+          <div className="grid grid-cols-2 gap-2">
+            {stat('Page views (7 din)', String(n.pv7), `pichle 7: ${n.prev7} · roz ~${n.perDay}`)}
+            {stat('Product views (30 din)', String(n.productViews30))}
+            {stat('Orders (30 din)', String(n.orders30), `Rs ${Number(n.rev30).toLocaleString('en-PK')}`)}
+            {stat('Order tanasub', n.conv + '%', 'order / product views')}
+            {stat('Stock', `${n.stockUnits} piece`, `Rs ${Number(n.stockValue).toLocaleString('en-PK')} (bechne ki qeemat)`)}
+            {stat('Na bikne wala', `${n.deadUnits} piece`, `${n.deadCount} products, 3+ hafte se`)}
+            {stat('Khuli chats (Leads)', String(n.leads.open), `${n.leads.due} ka follow-up baqi`)}
+            {stat('Bot ke na-jawab sawal', String(n.chat.u), `${n.chat.n} chats (30 din)`)}
+          </div>
+          {n.refs.length > 0 && <p className="text-xs text-black/60">Visitors kahan se aaye (30 din): {n.refs.map((x: P) => `${x.name} ${x.n}`).join(' · ')}</p>}
+        </div>
+
+        <div className="space-y-2">
+          <h2 className="font-bold">🩺 Tashkhees</h2>
+          {r.problems.map((x: P, i: number) => (
+            <div key={i} className={'space-y-1 rounded-2xl border-l-4 p-3 text-sm ' + (COACH_LEVEL[x.level] || '')}>
+              <p className="font-bold">{COACH_ICON[x.level]} {x.title}</p>
+              <p className="text-black/70">{x.why}</p>
+              {x.actions.length > 0 && <ul className="list-disc space-y-0.5 pl-5">{x.actions.map((a: string, j: number) => <li key={j}>{a}</li>)}</ul>}
+            </div>
+          ))}
+        </div>
+
+        {r.focus.length > 0 && (
+          <div className={card}>
+            <h2 className="font-bold">🎯 Sirf in 3-5 products par focus karein</h2>
+            <p className="text-xs text-black/60">Inhi ki video, poster, Marketplace listing aur status banayen. Baqi ko abhi chhor dein.</p>
+            {r.focus.map((f: P) => (
+              <div key={f.id} className="flex items-center justify-between gap-2 border-t border-black/10 pt-2 text-sm">
+                <div className="min-w-0"><div className="truncate font-semibold">{f.name}</div><div className="text-xs text-black/50">stock {f.stock} · Rs {Number(f.price).toLocaleString('en-PK')} · {f.why}</div></div>
+                <button className="shrink-0 font-semibold text-brand-600" onClick={() => open(f.id)}>Edit</button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {r.clearance.length > 0 && (
+          <div className={card}>
+            <h2 className="font-bold">🧹 Stock nikalne ka plan (na bikne wale)</h2>
+            <p className="text-xs text-black/60">Hafte 1 mein pehli qeemat, hafte 2 mein doosri. Edit mein "Sale price" mein likh dein. Cost ka pata ho to usse neeche na jayen, warna aakhri 2 haftay mein loss limit tay kar ke bechein.</p>
+            {r.clearance.map((c: P) => (
+              <div key={c.id} className="flex items-center justify-between gap-2 border-t border-black/10 pt-2 text-sm">
+                <div className="min-w-0"><div className="truncate font-semibold">{c.name}</div><div className="text-xs text-black/50">stock {c.stock} · abhi Rs {Number(c.price).toLocaleString('en-PK')} → <b>hafta 1: Rs {Number(c.w1).toLocaleString('en-PK')}</b> → hafta 2: Rs {Number(c.w2).toLocaleString('en-PK')}{c.cost ? ` · cost Rs ${c.cost}` : ''}</div></div>
+                <button className="shrink-0 font-semibold text-brand-600" onClick={() => open(c.id)}>Edit</button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className={card}>
+          <h2 className="font-bold">📅 Roz ka routine (kul 60-90 minute)</h2>
+          <ul className="list-disc space-y-0.5 pl-5 text-sm">
+            <li><b>Break mein 15 min:</b> orders aur chats ke jawab, 1 status.</li>
+            <li><b>Shaam 30 min:</b> 1 Marketplace listing ya group post, 1 follow-up round (Leads tab).</li>
+            <li><b>Shaam 20-30 min:</b> 1 video/reel ya poster banayen (sirf focus products ke).</li>
+            <li><b>Itwar 2 ghante:</b> poore hafte ka content, stock nikalne ki qeematein, Coach ka naya hisaab.</li>
+          </ul>
+          <p className="rounded-xl bg-amber-50 p-3 text-sm"><b>Nuqsan ki hadd:</b> abhi tay kar lein ke is purane stock par zyada se zyada kitna nuqsan bardasht karenge (jaise 20%). 4 hafte baad jo bacha, wo cost ya us se kam par nikal kar paisa wapas karein, aur phir sirf data dekh kar naya maal khareedein.</p>
+        </div>
+
+        <div className={card}>
+          <h2 className="font-bold">💬 Coach se poochein</h2>
+          <div className="flex flex-wrap gap-2">
+            {['Kis product par focus karun?', 'Purana stock kaise nikaalun?', 'Sale kyun nahi ho rahi?', 'Is hafte ka plan banayen'].map((t) => <button key={t} type="button" className="rounded-full bg-black/5 px-3 py-1.5 text-sm font-semibold" disabled={busy} onClick={() => ask(t)}>{t}</button>)}
+          </div>
+          <textarea className={inp} rows={3} placeholder="Apna sawal likhein (jaise: mere paas 20 neckband hain, kya karun?)" value={q} onChange={(e) => setQ(e.target.value)} />
+          <button className={btn + ' w-full'} disabled={busy} onClick={() => ask()}>{busy ? 'Coach soch raha hai…' : 'Coach se poochein'}</button>
+          {ans && <div className="whitespace-pre-line rounded-xl bg-purple-50 p-3 text-sm">{ans}</div>}
+          <p className="text-xs text-black/50">Coach AI hai. Wo aap ke asli numbers dekhta hai, lekin kaam ki guarantee nahi de sakta. Faisla aap ka hai.</p>
+        </div>
+      </>)}
+    </section>
+  )
+}
+
 function Admin() {
   const [key, setKey] = useState('')
   const [products, setProducts] = useState<P[] | null>(null)
@@ -712,7 +821,7 @@ function Admin() {
   const [stock, setStock] = useState('20')
   const [feat, setFeat] = useState(true)
   const [f, setF] = useState(empty)
-  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads'>('products')
+  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach'>('products')
   const [orders, setOrders] = useState<P[] | null>(null)
   const knownNew = useRef<number | null>(null)
   const [customers, setCustomers] = useState<P[] | null>(null)
@@ -873,7 +982,7 @@ function Admin() {
     `COD wasool karna hai: Rs ${cod.toLocaleString()}`, ...(o.notes ? [`Note: ${o.notes}`] : []),
   ].join('\n')
   const copyText = async (t: string) => { try { await navigator.clipboard.writeText(t); setMsg('✅ Copy ho gaya. Ab supplier ke app mein paste karein.') } catch { setMsg('Copy nahi hua, haath se copy kar lein.') } }
-  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads') => {
+  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach') => {
     setTab(t)
     if (t === 'orders' || t === 'sales') loadOrders()
     if (t === 'customers') loadCustomers()
@@ -1184,10 +1293,11 @@ function Admin() {
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price', 'leads'] as const).map((t) => (
-              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t}{t === 'orders' && newOrders > 0 ? <span className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{newOrders}</span> : null}</button>
+            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price', 'leads', 'coach'] as const).map((t) => (
+              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t === 'coach' ? '🩺 Business Coach' : t}{t === 'orders' && newOrders > 0 ? <span className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{newOrders}</span> : null}</button>
             ))}
           </div>
+          {tab === 'coach' && <CoachTab api={api} products={products || []} edit={edit} setMsg={setMsg} inp={inp} btn={btn} />}
           {tab === 'leads' && <LeadsTab api={api} inp={inp} btn={btn} setMsg={setMsg} />}
           {tab === 'price' && <PriceAdvisor products={products || []} ds={ds} api={api} inp={inp} setMsg={setMsg} />}
           {tab === 'orders' && (

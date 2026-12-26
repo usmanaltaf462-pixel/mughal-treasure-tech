@@ -642,6 +642,94 @@ async function pageSeo(env, url) {
     .transform(new Response(shell.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } }))
 }
 
+// ---------- Business coach: reads the real numbers and says where the problem is and what to do ----------
+const r10c = (x) => Math.max(10, Math.round(x / 10) * 10)
+const money0 = (n) => 'Rs ' + Math.round(n).toLocaleString('en-PK')
+function coachBuild(d) {
+  const live = d.products.filter((p) => !p.hidden)
+  const inStock = live.filter((p) => p.stock > 0)
+  const cut30 = d.nowMs - 30 * 864e5, cut14 = d.nowMs - 14 * 864e5
+  const units = {}
+  let orders30 = 0, rev30 = 0, orders14 = 0, orders90 = 0, cancelled90 = 0
+  for (const o of d.orders) {
+    orders90++
+    if (o.status === 'cancelled') { cancelled90++; continue }
+    const t = Date.parse(o.created_at)
+    if (t >= cut30) { orders30++; rev30 += Number(o.total) || 0 }
+    if (t >= cut14) orders14++
+    let items = []
+    try { items = JSON.parse(o.items || '[]') } catch (e) { /* ignore */ }
+    for (const it of items) units[it.productId] = (units[it.productId] || 0) + (Number(it.qty) || 1)
+  }
+  const cur = (p) => (p.salePrice && p.salePrice < p.price ? p.salePrice : p.price)
+  const rows = live.map((p) => {
+    const v = d.perViews[p.slug] || { m: 0, w: 0, v: 0 }
+    const age = Math.max(0, (d.nowMs - Date.parse(p.createdAt || new Date(d.nowMs).toISOString())) / 864e5)
+    return { id: p.id, slug: p.slug, name: String(p.name).trim(), stock: p.stock, price: cur(p), views30: v.m, views7: v.w, units90: units[p.id] || 0, ageDays: Math.round(age), cost: d.cost[p.id] || 0, featured: !!p.featured }
+  })
+  const stockUnits = inStock.reduce((n, p) => n + p.stock, 0)
+  const stockValue = rows.filter((r) => r.stock > 0).reduce((n, r) => n + r.stock * r.price, 0)
+  const dead = rows.filter((r) => r.stock > 0 && r.ageDays >= 21 && r.units90 === 0).sort((a, b) => b.stock * b.price - a.stock * a.price)
+  const deadUnits = dead.reduce((n, r) => n + r.stock, 0), deadValue = dead.reduce((n, r) => n + r.stock * r.price, 0)
+  const productViews30 = rows.reduce((n, r) => n + r.views30, 0)
+  const conv = productViews30 > 0 ? (orders30 / productViews30) * 100 : 0
+  const pv7 = d.v7, perDay = Math.round(pv7 / 7)
+
+  const problems = []
+  const add = (level, title, why, actions) => problems.push({ level, title, why, actions })
+
+  const roundStock = inStock.filter((p) => [10, 15, 20, 25, 30, 50, 99, 100].includes(p.stock)).length
+  if (roundStock >= 8) add('amber', `Stock ki ginti asli nahi lagti (${roundStock} products ka stock 10/20/25/50/100 jaisa gol number hai)`, 'Coach ka stock wala hisaab admin mein likhe stock par chalta hai. Agar ye numbers andaze se likhe hain to stock ki qeemat aur "na bikne wala maal" ka hisaab ghalat aaye ga.', ['Jo cheezein sach mein ghar par hain sirf unhi ka asli stock likhein (Edit se)', 'Jo cheezein ghar par nahi (order par ya dropship), unka stock 0 kar dein'])
+  if (inStock.length > 12 && orders90 < 15) add('red', `Bohat zyada products (${inStock.length}) aur sale kam`, 'Part-time mein 30 products par kaam nahi ho sakta: har product ki photo, video, post aur chat chahiye. Is liye kisi par bhi poori tawajjo nahi lagti, aur paisa stock mein phansa rehta hai.', ['Neeche di hui list se sirf 3-5 "focus products" chunein', 'Baqi products ko home page ke Featured se hata dein', 'Jab tak ye stock na bik jaye, naya maal na khareedein', 'Har focus product ki 1 asli video aur 1 poster banayen'])
+  if (pv7 < 70) add('red', 'Log aap ki site tak pohanch hi nahi rahe', `Pichle 7 din mein sirf ${pv7} page views (roz lagbhag ${perDay}). Jab tak log site nahi dekhte, discount ya qeemat badalne se sale nahi aati. Pehle traffic chahiye.`, ['Roz 2-3 WhatsApp Status (combo poster, video)', 'Hafte mein 2-3 Lahore ke buy/sell groups mein post (group ke rules dekh kar)', 'Har focus product ki Facebook Marketplace/OLX par listing, jis mein chat aur order link ho', 'Hafte mein 3-5 chhoti reels (unboxing, demo)'])
+  else if (pv7 < 300) add('amber', 'Traffic abhi kam hai', `Pichle 7 din mein ${pv7} page views (roz ~${perDay}). Sale ke liye roz 50-100 visitors ka hona achha hota hai.`, ['Jo post ya status sab se zyada dekha gaya usay dobara lagayen', 'Page ke saath Marketplace listings rozana update karein'])
+  if (d.prev7 > 20 && pv7 < d.prev7 * 0.7) add('amber', 'Traffic pichle hafte se gir gaya', `Pichle 7 din: ${pv7}, us se pehle ke 7 din: ${d.prev7}.`, ['Dekhein pichle hafte kya post kiya tha aur wohi dobara karein'])
+  if (orders14 === 0) add('red', '14 din se koi order nahi', 'Ya log site nahi dekh rahe (traffic) ya dekh kar bharosa nahi kar rahe (qeemat, photo, reviews).', ['Pehle 5 order apne jaan-pehchaan walon se lein aur unse review/photo maangein', 'Pehle order par Rs 100 off ka chhota offer rakhein', 'WhatsApp par har poochne wale ko order link bhejein (Reply copy)'])
+  if (productViews30 >= 100) {
+    if (conv < 0.5) add('red', 'Log product dekhte hain par order nahi karte', `Pichle 30 din mein ${productViews30} product views par ${orders30} order (${conv.toFixed(2)}%). Aam taur par 1-2% hona achha hota hai.`, ['Dusron ki qeemat check karein (Price Advisor tab)', 'Photos saaf karein aur 15 second ki asli video lagayen', '2-3 reviews ya customer ki photo lagayen', 'Chhota offer: 2 lo to 5% off (Deals tab)'])
+    else if (conv < 1.5) add('amber', 'Order ka tanasub thora kam hai', `${productViews30} product views par ${orders30} order (${conv.toFixed(2)}%).`, ['Sab se zyada dekhe gaye 2 products par offer ya combo lagayen'])
+  } else add('amber', 'Abhi data kam hai', `Pichle 30 din mein sirf ${productViews30} product views hain. 100 views se pehle qeemat badalna jaldbazi hai, pehle traffic barhayen.`, [])
+  if (dead.length) add(deadValue > 15000 ? 'red' : 'amber', `${dead.length} products (${deadUnits} piece) 3 hafte se na bike`, `Admin ke stock ke mutabiq iski bechne ki qeemat ${money0(deadValue)} hai. Ye paisa ruka hua hai, aur purane maal ki qeemat waqt ke saath girti hai.`, ['Hafte 1: 10% off + status/group post', 'Hafte 2: 20% off ya 2-3 cheezon ka combo', 'Hafte 3: Marketplace/OLX par "saaf-safai sale"', 'Hafte 4: cost se kam bhi bech kar paisa wapas len (loss limit), phir naya maal', 'Jo cheezein expire hoti hain unhein sab se pehle nikalein'])
+  if (orders90 >= 4 && cancelled90 / orders90 >= 0.25) add('red', 'Cancel hone wale orders bohat hain', `${orders90} mein se ${cancelled90} order cancel hue.`, ['Dispatch se pehle WhatsApp par order confirm karein', 'Bari qeemat ke order par thori advance maangein'])
+  if (d.leads.due > 0) add('amber', `${d.leads.due} chats ka follow-up baqi hai`, 'Aksar 2-3 follow-up ke baad order aata hai.', ['Leads tab mein "Aaj follow-up" kholein aur "Follow-up" wala jawab bhejein'])
+  if (d.chat.u > 0) add('amber', `Chat bot ${d.chat.u} sawal ka jawab nahi de saka`, 'Jawab na milne par customer wapas chala jata hai.', ['Chats tab mein peele ❓ sawal dekhein aur product ki maloomat mein jawab jod dein'])
+  const lowMargin = rows.filter((r) => r.cost && r.price > 0 && (r.price - r.cost) / r.price < 0.1)
+  if (lowMargin.length) add('amber', 'Kuch dropship products ka munafa 10% se kam', lowMargin.slice(0, 4).map((r) => r.name).join(', '), ['Qeemat barhayen ya doosra supplier dekhein'])
+  if (orders30 > 0) add('green', `Achhi khabar: pichle 30 din mein ${orders30} order aaye`, `Kul ${money0(rev30)}.`, ['Jis product ka order aaya, usi par aur kaam karein (post, video, combo)'])
+
+  // focus products: seen or sold first, otherwise easy, cheap and plentiful items
+  const hasData = rows.some((r) => r.views30 > 0 || r.units90 > 0)
+  const pool = rows.filter((r) => r.stock > 0)
+  const score = (r) => (hasData ? r.views30 + 25 * r.units90 + (r.featured ? 3 : 0) : (r.price <= 2000 ? r.stock * Math.min(r.price, 1500) / 100 : 0))
+  const focus = pool.sort((a, b) => score(b) - score(a)).slice(0, 5).map((r) => ({ id: r.id, slug: r.slug, name: r.name, stock: r.stock, price: r.price, why: hasData ? `${r.views30} views, ${r.units90} bika` : 'Qeemat aasan aur stock zyada: pehle yahin se nikaalna aasan hai' }))
+  const clearance = dead.slice(0, 12).map((r) => ({ id: r.id, slug: r.slug, name: r.name, stock: r.stock, price: r.price, cost: r.cost, w1: r10c(r.price * 0.9), w2: r10c(r.price * 0.8), floor: r.cost ? r10c(r.cost * 1.0) : 0 }))
+  const first = problems.filter((x) => x.level !== 'green' && x.actions.length).slice(0, 3).map((x) => x.actions[0])
+  return {
+    numbers: { pv7, prev7: d.prev7, today: d.today, perDay, productViews30, orders30, orders90, cancelled90, rev30, conv: Number(conv.toFixed(2)), liveProducts: inStock.length, stockUnits, stockValue, deadCount: dead.length, deadUnits, deadValue, leads: d.leads, chat: d.chat, refs: d.refs },
+    problems, focus, clearance, todo: first,
+  }
+}
+async function coachData(env) {
+  await ensure(env)
+  const p7 = pkDay(6 * 864e5), p14 = pkDay(13 * 864e5), p30 = pkDay(29 * 864e5), today = pkDay()
+  const row = await env.DB.prepare('SELECT SUM(day >= ?) AS v7, SUM(day >= ? AND day < ?) AS prev7, SUM(day = ?) AS today FROM visits WHERE day >= ?').bind(p7, p14, p7, today, p14).first()
+  const pv = await env.DB.prepare("SELECT path, COUNT(*) AS v, SUM(day >= ?) AS w, SUM(day >= ?) AS m FROM visits WHERE path LIKE '/product/%' AND day >= ? GROUP BY path").bind(p7, p30, p30).all()
+  const perViews = {}
+  for (const r of pv.results || []) { let slug = String(r.path).replace(/^\/product\//, '').replace(/\/+$/, ''); try { slug = decodeURIComponent(slug) } catch (e) { /* keep */ } const o = perViews[slug] || (perViews[slug] = { v: 0, w: 0, m: 0 }); o.v += r.v; o.w += r.w || 0; o.m += r.m || 0 }
+  const refsR = await env.DB.prepare("SELECT ref, COUNT(*) AS n FROM visits WHERE day >= ? GROUP BY ref ORDER BY n DESC LIMIT 6").bind(p30).all()
+  const refs = (refsR.results || []).map((r) => ({ name: r.ref || 'Seedha link / WhatsApp', n: r.n }))
+  const since90 = new Date(Date.now() - 90 * 864e5).toISOString()
+  const ords = await env.DB.prepare('SELECT created_at, status, items, total FROM orders WHERE created_at > ? ORDER BY created_at DESC LIMIT 1500').bind(since90).all()
+  const ls = await env.DB.prepare('SELECT status, follow_up FROM leads').all()
+  const todayStr = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10)
+  const leads = { open: 0, due: 0, ordered: 0, lost: 0 }
+  for (const l of ls.results || []) { if (l.status === 'new' || l.status === 'pending') { leads.open++; if (l.follow_up && l.follow_up <= todayStr) leads.due++ } else if (l.status === 'ordered') leads.ordered++; else if (l.status === 'lost') leads.lost++ }
+  const ch = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN q LIKE '❓%' THEN 1 ELSE 0 END) AS u FROM chat_log WHERE ts > ?").bind(new Date(Date.now() - 30 * 864e5).toISOString()).first()
+  const ds = await env.DB.prepare('SELECT product_id, cost FROM dropship').all()
+  const cost = {}; for (const r of ds.results || []) cost[r.product_id] = Number(r.cost) || 0
+  return coachBuild({ products: PRODUCTS, v7: row ? row.v7 || 0 : 0, prev7: row ? row.prev7 || 0 : 0, today: row ? row.today || 0 : 0, perViews, orders: ords.results || [], leads, chat: { n: ch ? ch.n || 0 : 0, u: ch ? ch.u || 0 : 0 }, cost, refs, nowMs: Date.now() })
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url)
@@ -946,6 +1034,16 @@ export default {
         return json(results.map(({ ip, ...r }) => ({ ...r, status: r.status === 'shipped' ? 'dispatched' : r.status, items: JSON.parse(r.items || '[]'), flags: JSON.parse(r.flags || '[]'), blocked: !!r.blocked })))
       }
       // ----- Leads: chats from Messenger / Marketplace / WhatsApp that are not orders yet -----
+      if (url.pathname === '/api/coach' && req.method === 'GET') return json(await coachData(env))
+      if (url.pathname === '/api/coach-chat' && req.method === 'POST') {
+        const b = await req.json()
+        const q = str(b.question, 600).trim()
+        if (q.length < 3) return json({ error: 'Sawal likhein' }, 400)
+        const rep0 = await coachData(env)
+        const compact = { numbers: rep0.numbers, problems: rep0.problems.map((x) => x.title), focus: rep0.focus.map((x) => `${x.name} (stock ${x.stock}, Rs ${x.price})`), deadStock: rep0.clearance.slice(0, 8).map((x) => `${x.name} (stock ${x.stock}, Rs ${x.price})`) }
+        const sys = `You are a practical e-commerce coach for a part-time seller in Lahore, Pakistan. He sells electronics accessories and kids items with Cash on Delivery, has a 12-hour full-time job, little sales experience and unsold stock, and is stressed. Be kind, realistic and specific. Give small steps he can do THIS WEEK in under 90 minutes a day. Never promise income. No spam tactics (no mass messaging strangers, no fake reviews or fake urgency). Suggest cheap tests and a loss limit. Use ONLY the store data below for facts about his store; if something is missing, say so and ask for it. Reply in simple Roman Urdu mixed with English business words, at most 200 words, short bullet lines.\nSTORE DATA: ${JSON.stringify(compact)}`
+        try { return json({ answer: (await askLong(env, [{ role: 'system', content: sys }, { role: 'user', content: q }], 700)).slice(0, 2500) }) } catch (e) { return json({ error: 'Coach abhi jawab nahi de saka, thori der baad try karein.' }, 502) }
+      }
       if (url.pathname === '/api/site-settings' && req.method === 'POST') {
         await ensure(env)
         const b = await req.json()
