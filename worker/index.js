@@ -642,6 +642,34 @@ async function pageSeo(env, url) {
     .transform(new Response(shell.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } }))
 }
 
+// ---------- Orders typed in by the owner (chat deals, phone calls, offline deals) ----------
+class ApiErr extends Error { constructor(m, status) { super(m); this.status = status } }
+async function createAdminOrder(env, b) {
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 20).map((i) => ({
+    name: str(i.name, 120).trim(), qty: Math.min(Math.max(num(i.qty), 1), 50), unitPrice: num(i.unitPrice),
+    productId: PRODUCTS.some((p) => p.id === i.productId) ? i.productId : '',
+  }))
+  if (!items.length || items.some((i) => !i.name || !i.unitPrice)) throw new ApiErr('Har item ka naam aur qeemat likhein', 400)
+  const phone10 = digits(b.phone)
+  if (!/^3\d{9}$/.test(phone10)) throw new ApiErr('Sahi mobile number chahiye (jaise 0300 1234567).', 400)
+  const name = str(b.name, 80).trim()
+  if (!name) throw new ApiErr('Customer ka naam likhein', 400)
+  const address = str(b.address, 300).trim()
+  if (address.length < 10) throw new ApiErr('Mukammal address likhein', 400)
+  if (await env.DB.prepare('SELECT 1 AS x FROM blocked WHERE phone10 = ?').bind(phone10).first()) throw new ApiErr('Ye number block hai', 400)
+  const subtotal = items.reduce((n, i) => n + i.qty * i.unitPrice, 0)
+  const delivery = Math.max(0, num(b.delivery))
+  const total = subtotal + delivery
+  const advance = Math.min(Math.max(num(b.advance), 0), total)
+  const payNote = b.paid ? `Poori payment mil chuki (Rs ${total})` : advance > 0 ? `Advance Rs ${advance} mila, parcel par COD Rs ${total - advance}` : ''
+  const status = b.status === 'confirmed' ? 'confirmed' : 'new'
+  const id = 'MT-' + Date.now().toString(36).toUpperCase().slice(-6)
+  const notes = str(`[${str(b.source, 20) || 'Offline'}] ${b.notes || ''}${payNote ? ' | ' + payNote : ''}`, 300)
+  await env.DB.prepare('INSERT INTO orders (id, created_at, status, name, phone, city, address, notes, items, subtotal, delivery, total, ip, flags, phone10) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, new Date().toISOString(), status, name, str(b.phone, 30), str(b.city, 60), address, notes, JSON.stringify(items), subtotal, delivery, total, 'admin', '[]', phone10).run()
+  return { orderId: id, total, subtotal, delivery, advance, items }
+}
+
 // ---------- Business coach: reads the real numbers and says where the problem is and what to do ----------
 const r10c = (x) => Math.max(10, Math.round(x / 10) * 10)
 const money0 = (n) => 'Rs ' + Math.round(n).toLocaleString('en-PK')
@@ -1085,21 +1113,16 @@ export default {
         const b = await req.json()
         const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(num(b.id)).first()
         if (!lead) return json({ error: 'Lead nahi mili' }, 404)
-        const items = (Array.isArray(b.items) ? b.items : []).slice(0, 20).map((i) => ({ name: str(i.name, 120).trim(), qty: Math.min(Math.max(num(i.qty), 1), 50), unitPrice: num(i.unitPrice), productId: '' }))
-        if (!items.length || items.some((i) => !i.name || !i.unitPrice)) return json({ error: 'Har item ka naam aur qeemat likhein' }, 400)
-        const phone10 = digits(lead.phone)
-        if (!/^3\d{9}$/.test(phone10)) return json({ error: 'Order ke liye sahi mobile number chahiye (jaise 0300 1234567). Lead mein number likh dein.' }, 400)
-        const address = str(b.address, 300).trim()
-        if (address.length < 10) return json({ error: 'Mukammal address likhein' }, 400)
-        if (await env.DB.prepare('SELECT 1 AS x FROM blocked WHERE phone10 = ?').bind(phone10).first()) return json({ error: 'Ye number block hai' }, 400)
-        const subtotal = items.reduce((n, i) => n + i.qty * i.unitPrice, 0)
-        const delivery = num(b.delivery)
-        const id = 'MT-' + Date.now().toString(36).toUpperCase().slice(-6)
-        const notes = str(`[${lead.source || 'Chat'}] ${b.notes || lead.note || ''}`, 300)
-        await env.DB.prepare('INSERT INTO orders (id, created_at, status, name, phone, city, address, notes, items, subtotal, delivery, total, ip, flags, phone10) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .bind(id, new Date().toISOString(), 'confirmed', str(lead.name, 80), str(lead.phone, 30), str(b.city, 60), address, notes, JSON.stringify(items), subtotal, delivery, subtotal + delivery, 'admin', '[]', phone10).run()
-        await env.DB.prepare("UPDATE leads SET status = 'ordered', order_id = ?, updated_at = ? WHERE id = ?").bind(id, new Date().toISOString(), lead.id).run()
-        return json({ ok: true, orderId: id, total: subtotal + delivery })
+        try {
+          const r = await createAdminOrder(env, { ...b, name: lead.name, phone: lead.phone, source: lead.source || 'Chat', notes: b.notes || lead.note, status: 'confirmed' })
+          await env.DB.prepare("UPDATE leads SET status = 'ordered', order_id = ?, updated_at = ? WHERE id = ?").bind(r.orderId, new Date().toISOString(), lead.id).run()
+          return json({ ok: true, ...r })
+        } catch (e) { if (e instanceof ApiErr) return json({ error: e.message }, e.status); throw e }
+      }
+      if (url.pathname === '/api/manual-order' && req.method === 'POST') {
+        // Offline deal typed in by the owner. Starts as "new" (waiting for the customer to confirm on WhatsApp).
+        await ensure(env)
+        try { return json({ ok: true, ...(await createAdminOrder(env, { ...(await req.json()), source: 'Offline' })) }) } catch (e) { if (e instanceof ApiErr) return json({ error: e.message }, e.status); throw e }
       }
       if (url.pathname === '/api/dropship' && req.method === 'GET') {
         await ensure(env)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { SITE } from '@/lib/site'
+import { pakistanCities } from '@/data/catalog'
 import { DEFAULT_HIJRI_OFFSET, hijriText } from '@/lib/calendar'
 
 export const Route = createFileRoute('/admin')({
@@ -552,6 +553,7 @@ function LeadsTab({ api, inp, btn, setMsg }: { api: (path: string, body?: unknow
   const [nf, setNf] = useState({ name: '', phone: '', product: '', source: 'Marketplace', note: '' })
   const [busy, setBusy] = useState(false)
   const [ord, setOrd] = useState<P | null>(null)
+  const [doneOrd, setDoneOrd] = useState<P | null>(null)
   const [of, setOf] = useState<{ address: string; city: string; delivery: string; items: Array<{ name: string; qty: string; price: string }> }>({ address: '', city: '', delivery: '', items: [{ name: '', qty: '1', price: '' }] })
   const n = (v: string) => Number(String(v).replace(/[^0-9.]/g, '')) || 0
   const load = async () => { try { setLeads(await api('/api/leads')) } catch (e: any) { setMsg('❌ ' + e.message) } }
@@ -577,7 +579,7 @@ function LeadsTab({ api, inp, btn, setMsg }: { api: (path: string, body?: unknow
     if (!ord) return; setBusy(true)
     try {
       const r = await api('/api/leads/order', { id: ord.id, address: of.address, city: of.city, delivery, items: of.items.filter((i) => i.name.trim() || n(i.price)).map((i) => ({ name: i.name, qty: Math.max(1, n(i.qty)), unitPrice: n(i.price) })) })
-      setMsg(`✅ Order ban gaya: ${r.orderId} (kul Rs ${Number(r.total).toLocaleString('en-PK')}). Orders tab mein dekh lein.`); setOrd(null); await load()
+      setMsg(`✅ Order ban gaya: ${r.orderId} (kul Rs ${Number(r.total).toLocaleString('en-PK')}).`); setDoneOrd({ id: r.orderId, status: 'confirmed', name: ord.name, phone: ord.phone, city: of.city, address: of.address.trim(), items: r.items, subtotal: r.subtotal, delivery: r.delivery, total: r.total, notes: `[${ord.source || 'Chat'}]` }); setOrd(null); await load()
     } catch (e: any) { setMsg('❌ ' + e.message) } finally { setBusy(false) }
   }
   const today = dayStr()
@@ -647,6 +649,7 @@ function LeadsTab({ api, inp, btn, setMsg }: { api: (path: string, body?: unknow
         </div>
       </details>
 
+      {doneOrd && <ConfirmCard order={doneOrd} api={api} setMsg={setMsg} onClose={() => setDoneOrd(null)} />}
       {ord && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-3 sm:items-center">
           <div className="max-h-[94vh] w-full max-w-md space-y-3 overflow-auto rounded-3xl bg-white p-4">
@@ -809,6 +812,139 @@ function CoachTab({ api, products, edit, setMsg, inp, btn }: { api: (path: strin
   )
 }
 
+// ---------- Offline orders: address check + full WhatsApp confirmation ----------
+type AddrCheck = { ok: boolean; required: boolean; label: string }
+function checkAddress(address: string, city: string, phone: string): AddrCheck[] {
+  const a = address.trim()
+  const ph = String(phone).replace(/[\s-]/g, '')
+  return [
+    { ok: /^(?:\+?92|0)?3\d{9}$/.test(ph), required: true, label: 'Mobile number sahi hai (jaise 0300 1234567)' },
+    { ok: a.length >= 20, required: true, label: 'Address kaafi tafseel se likha hai (kam az kam 20 huroof)' },
+    { ok: /\d|house|ghar|makan|plot|flat|shop|dukan|office|building|villa|مکان|دکان/i.test(a), required: true, label: 'House / shop / plot number likha hai' },
+    { ok: /\b(gali|galli|street|st\.?|road|rd\.?|block|sector|phase|lane|avenue|ave|chowk|market|bazaar|bazar|mohalla|moh)\b|گلی|محلہ|بلاک|سڑک/i.test(a), required: true, label: 'Gali / street / block / road likha hai' },
+    { ok: !!city, required: true, label: 'City chuni hai' },
+    { ok: /town|colony|society|nagar|abad|garden|park|housing|scheme|villas|village|gaon|pind|city|محلہ|ٹاؤن|کالونی/i.test(a), required: false, label: 'Area / town / society likhi hai' },
+    { ok: /near|nazdeek|nazdik|qareeb|samne|samnay|opposite|bagal|behind|piche|masjid|mosque|school|hospital|chowk|stop|pulli|petrol|bank|dhaba|bakery|مسجد|اسکول/i.test(a), required: false, label: 'Koi nishani (landmark) likhi hai: masjid, school, chowk waghera' },
+  ]
+}
+const prettyPhone = (ph: string) => { const d = String(ph).replace(/\D/g, '').slice(-10); return d.length === 10 ? '0' + d.slice(0, 3) + ' ' + d.slice(3) : ph }
+/** Full, polite confirmation for the customer: order, items, address, payment, delivery and return promise, website and tracking link. */
+function orderConfirmText(o: P): string {
+  const items: P[] = o.items || []
+  const lines = items.map((i) => `• ${i.name} × ${i.qty} = ${money(i.unitPrice * i.qty)}`).join('\n')
+  const notes = String(o.notes || '')
+  const adv = notes.match(/Advance Rs (\d+) mila, parcel par COD Rs (\d+)/)
+  const pay = /Poori payment mil chuki/.test(notes) ? '💳 Payment: poori payment mil chuki hai ✅' : adv ? `💳 Payment: Advance ${money(Number(adv[1]))} mil gaya ✅, baqi ${money(Number(adv[2]))} parcel milne par (Cash on Delivery)` : `💳 Payment: Cash on Delivery, ${money(o.total)} parcel milne par`
+  return [
+    `Assalam o Alaikum ${o.name}! 😊`,
+    'Aap ka order Mughal Treasure Tech mein darj kar liya gaya hai.', '',
+    `🧾 Order number: ${o.id}`, '📦 Saman:', lines,
+    `Items ${money(o.subtotal ?? o.total - (o.delivery || 0))} + delivery ${money(o.delivery || 0)} = Kul ${money(o.total)}`, pay, '',
+    '📍 Delivery address:', `${o.address}${o.city ? ', ' + o.city : ''}`, `📞 ${prettyPhone(o.phone)}`, '',
+    '👉 Barae meharbani address check karein. Agar sab theek hai to sirf "CONFIRM" likh dein, warna sahi address bhej dein.', '',
+    '🚚 Delivery: 2-5 working days', '🔁 7-Day Easy Return • Jo dikhaya wohi milay ga', '',
+    `🔎 Order track karein: ${location.origin}/track?id=${o.id} (apna mobile number daalein)`,
+    `🛒 Hamari website: ${location.origin}`, `📲 Koi sawal ho to WhatsApp: ${SITE.phoneDisplay}`, '', 'Shukriya! Mughal Treasure Tech 🌟',
+  ].join('\n')
+}
+const waLinkFor = (ph: string, text: string) => 'https://wa.me/' + waNumber(ph) + '?text=' + encodeURIComponent(text)
+
+function ConfirmCard({ order, api, setMsg, onClose, onStatus }: { order: P; api: (path: string, body?: unknown) => Promise<any>; setMsg: (m: string) => void; onClose: () => void; onStatus?: () => void }) {
+  const [text, setText] = useState(orderConfirmText(order))
+  const [confirmed, setConfirmed] = useState(order.status === 'confirmed')
+  const copy = async () => { try { await navigator.clipboard.writeText(text); setMsg('✅ Message copy ho gaya') } catch { setMsg(text) } }
+  const markConfirmed = async () => { try { await api('/api/order-status', { id: order.id, status: 'confirmed' }); setConfirmed(true); setMsg('✅ Order "confirmed" ho gaya'); onStatus?.() } catch (e: any) { setMsg('❌ ' + e.message) } }
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-3 sm:items-center">
+      <div className="max-h-[94vh] w-full max-w-md space-y-3 overflow-auto rounded-3xl bg-white p-4">
+        <div className="flex items-center justify-between"><h3 className="font-bold">✅ Order {order.id} ban gaya</h3><button className="text-3xl leading-none text-black/50" onClick={onClose} aria-label="Band karein">×</button></div>
+        <p className="text-sm text-black/70">Ab ye mukammal confirmation customer ko WhatsApp par bhejein. Message mein order, address, qeemat, delivery, return policy, tracking aur website ka link hai. Chahein to message badal sakte hain.</p>
+        <textarea className="w-full rounded-xl border border-black/15 bg-white px-3 py-2.5 text-sm" rows={14} value={text} onChange={(e) => setText(e.target.value)} />
+        <a className="block rounded-full bg-[#25D366] px-4 py-3 text-center font-semibold text-white" target="_blank" rel="noreferrer" href={waLinkFor(order.phone, text)}>📲 WhatsApp par confirmation bhejein</a>
+        <button className="w-full rounded-full bg-black/5 px-4 py-2.5 font-semibold" onClick={copy}>Message copy karein</button>
+        {!confirmed ? <button className="w-full rounded-full bg-brand-500 px-4 py-3 font-semibold text-white" onClick={markConfirmed}>Customer ne CONFIRM likh diya ✅</button> : <p className="rounded-xl bg-green-50 px-3 py-2 text-center text-sm font-semibold text-green-800">Order confirmed hai ✅</p>}
+        <button className="w-full rounded-full bg-black/5 px-4 py-2.5 font-semibold" onClick={onClose}>Band karein</button>
+      </div>
+    </div>
+  )
+}
+
+function OfflineOrder({ api, products, inp, btn, setMsg, onCreated }: { api: (path: string, body?: unknown) => Promise<any>; products: P[]; inp: string; btn: string; setMsg: (m: string) => void; onCreated: () => void }) {
+  const blank = { name: '', phone: '', city: 'Lahore', address: '', notes: '', delivery: '', pay: 'cod' as 'cod' | 'advance' | 'paid', advance: '' }
+  const [f, setF] = useState(blank)
+  const [items, setItems] = useState<Array<{ productId: string; name: string; qty: string; price: string }>>([{ productId: '', name: '', qty: '1', price: '' }])
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<P | null>(null)
+  const n = (v: string) => Number(String(v).replace(/[^0-9.]/g, '')) || 0
+  const sub = items.reduce((t, i) => t + Math.max(1, n(i.qty)) * n(i.price), 0)
+  const delivery = f.delivery.trim() === '' ? (sub >= 5000 ? 0 : 250) : n(f.delivery)
+  const total = sub + delivery
+  const checks = checkAddress(f.address, f.city, f.phone)
+  const missing = checks.filter((c) => c.required && !c.ok)
+  const setItem = (i: number, patch: Partial<(typeof items)[number]>) => setItems(items.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  const pickProduct = (i: number, id: string) => { const p = products.find((x) => x.id === id); setItem(i, p ? { productId: id, name: String(p.name).trim(), price: String(curPrice(p)) } : { productId: '' }) }
+  const save = async () => {
+    if (!f.name.trim()) return setMsg('❌ Customer ka naam likhein.')
+    if (missing.length && !confirm('Address/number mein ye kami hai:\n- ' + missing.map((m) => m.label).join('\n- ') + '\n\nPhir bhi order save karein?')) return
+    setBusy(true)
+    try {
+      const body = { name: f.name, phone: f.phone, city: f.city, address: f.address, notes: f.notes, delivery, paid: f.pay === 'paid', advance: f.pay === 'advance' ? n(f.advance) : 0, items: items.filter((i) => i.name.trim() || n(i.price)).map((i) => ({ productId: i.productId, name: i.name, qty: Math.max(1, n(i.qty)), unitPrice: n(i.price) })) }
+      const r = await api('/api/manual-order', body)
+      const notes = `[Offline] ${f.notes}${f.pay === 'paid' ? ` | Poori payment mil chuki (Rs ${r.total})` : f.pay === 'advance' && r.advance ? ` | Advance Rs ${r.advance} mila, parcel par COD Rs ${r.total - r.advance}` : ''}`
+      setDone({ id: r.orderId, status: 'new', name: f.name.trim(), phone: f.phone, city: f.city, address: f.address.trim(), items: r.items, subtotal: r.subtotal, delivery: r.delivery, total: r.total, notes })
+      setMsg('✅ Order save ho gaya (customer ke confirm ka intezar)'); onCreated()
+    } catch (e: any) { setMsg('❌ ' + e.message) } finally { setBusy(false) }
+  }
+  const card = 'space-y-3 rounded-2xl border border-black/10 p-4'
+  return (
+    <section className="space-y-4">
+      <div className="rounded-2xl bg-sky-50 p-4 text-sm text-sky-900">📞 Jis customer se aap ne phone par ya aamne-saamne deal ki, us ka order yahan likhein. Address ki jaanch hogi, order save hoga, aur mukammal confirmation + website ka link customer ke WhatsApp par jayega.</div>
+      <div className={card}>
+        <h2 className="font-bold">1) Customer</h2>
+        <div className="grid grid-cols-2 gap-2">
+          <input className={inp} placeholder="Customer ka naam" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          <input className={inp} inputMode="tel" placeholder="Mobile (0300 1234567)" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+        </div>
+        <select className={inp} value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })}>{[...pakistanCities, 'Dusra'].map((c) => <option key={c}>{c}</option>)}</select>
+        <textarea className={inp} rows={3} placeholder="Mukammal address (house/shop no., gali/block, area/town, nishani)" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
+        <div className="space-y-1 rounded-xl bg-black/5 p-3 text-sm">
+          <p className="font-semibold">{missing.length === 0 ? '✅ Address mukammal lagta hai' : `⚠️ Address mein ${missing.length} cheez${missing.length > 1 ? 'ein' : ''} baqi`}</p>
+          {checks.map((c) => <p key={c.label} className={c.ok ? 'text-green-800' : c.required ? 'text-red-700' : 'text-amber-700'}>{c.ok ? '✅' : c.required ? '❌' : '➖'} {c.label}{!c.required && !c.ok ? ' (behtar hai)' : ''}</p>)}
+        </div>
+      </div>
+
+      <div className={card}>
+        <h2 className="font-bold">2) Saman aur qeemat</h2>
+        {items.map((it, i) => (
+          <div key={i} className="space-y-2 rounded-xl border border-black/10 p-2">
+            <select className={inp} value={it.productId} onChange={(e) => pickProduct(i, e.target.value)}>
+              <option value="">— Dusra item (naam khud likhein) —</option>
+              {products.filter((p) => !p.hidden).map((p) => <option key={p.id} value={p.id}>{String(p.name).trim()} · Rs {curPrice(p)}</option>)}
+            </select>
+            <div className="grid grid-cols-[1fr_60px_90px] gap-2">
+              <input className={inp} placeholder="Item ka naam" value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} />
+              <input className={inp} inputMode="numeric" placeholder="Qty" value={it.qty} onChange={(e) => setItem(i, { qty: e.target.value })} />
+              <input className={inp} inputMode="numeric" placeholder="Rs ek ki" value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} />
+            </div>
+            {items.length > 1 && <button type="button" className="text-xs font-semibold text-red-600" onClick={() => setItems(items.filter((_, j) => j !== i))}>Hatayen</button>}
+          </div>
+        ))}
+        {items.length < 5 && <button type="button" className="text-sm font-semibold text-brand-600" onClick={() => setItems([...items, { productId: '', name: '', qty: '1', price: '' }])}>+ Aur item</button>}
+        <input className={inp} inputMode="numeric" placeholder={`Delivery charge (khali = khud: ${sub >= 5000 ? 'Rs 0' : 'Rs 250'})`} value={f.delivery} onChange={(e) => setF({ ...f, delivery: e.target.value })} />
+        <div className="grid grid-cols-3 gap-2 text-sm font-semibold">
+          {([['cod', 'COD'], ['advance', 'Advance mila'], ['paid', 'Poori payment']] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setF({ ...f, pay: k })} className={'rounded-xl border px-2 py-2 ' + (f.pay === k ? 'border-brand-500 bg-orange-50 text-brand-600' : 'border-black/10 text-black/60')}>{l}</button>)}
+        </div>
+        {f.pay === 'advance' && <input className={inp} inputMode="numeric" placeholder="Advance kitna mila (Rs)" value={f.advance} onChange={(e) => setF({ ...f, advance: e.target.value })} />}
+        <input className={inp} placeholder="Note (optional): jaise 'shaam ko delivery'" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+        <p className="text-sm">Items Rs {sub.toLocaleString('en-PK')} + delivery Rs {delivery} = <b>Rs {total.toLocaleString('en-PK')}</b>{f.pay === 'advance' && n(f.advance) > 0 ? ` · parcel par COD Rs ${Math.max(0, total - n(f.advance)).toLocaleString('en-PK')}` : ''}</p>
+        {f.pay !== 'cod' && <p className="text-xs text-amber-700">Courier ko dene se pehle yaad rakhein: COD ki rakam kam hai (advance/payment kaat kar).</p>}
+        <button className={btn + ' w-full'} disabled={busy} onClick={save}>{busy ? 'Save ho raha hai…' : 'Order save karein aur confirmation tayyar karein'}</button>
+      </div>
+      {done && <ConfirmCard order={done} api={api} setMsg={setMsg} onClose={() => { setDone(null); setF(blank); setItems([{ productId: '', name: '', qty: '1', price: '' }]) }} onStatus={onCreated} />}
+    </section>
+  )
+}
+
 function Admin() {
   const [key, setKey] = useState('')
   const [products, setProducts] = useState<P[] | null>(null)
@@ -821,7 +957,7 @@ function Admin() {
   const [stock, setStock] = useState('20')
   const [feat, setFeat] = useState(true)
   const [f, setF] = useState(empty)
-  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach'>('products')
+  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach' | 'offline'>('products')
   const [orders, setOrders] = useState<P[] | null>(null)
   const knownNew = useRef<number | null>(null)
   const [customers, setCustomers] = useState<P[] | null>(null)
@@ -982,7 +1118,7 @@ function Admin() {
     `COD wasool karna hai: Rs ${cod.toLocaleString()}`, ...(o.notes ? [`Note: ${o.notes}`] : []),
   ].join('\n')
   const copyText = async (t: string) => { try { await navigator.clipboard.writeText(t); setMsg('✅ Copy ho gaya. Ab supplier ke app mein paste karein.') } catch { setMsg('Copy nahi hua, haath se copy kar lein.') } }
-  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach') => {
+  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach' | 'offline') => {
     setTab(t)
     if (t === 'orders' || t === 'sales') loadOrders()
     if (t === 'customers') loadCustomers()
@@ -1293,10 +1429,11 @@ function Admin() {
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price', 'leads', 'coach'] as const).map((t) => (
-              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t === 'coach' ? '🩺 Business Coach' : t}{t === 'orders' && newOrders > 0 ? <span className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{newOrders}</span> : null}</button>
+            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price', 'leads', 'coach', 'offline'] as const).map((t) => (
+              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t === 'coach' ? '🩺 Business Coach' : t === 'offline' ? '📞 Offline Order' : t}{t === 'orders' && newOrders > 0 ? <span className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{newOrders}</span> : null}</button>
             ))}
           </div>
+          {tab === 'offline' && <OfflineOrder api={api} products={products || []} inp={inp} btn={btn} setMsg={setMsg} onCreated={loadOrders} />}
           {tab === 'coach' && <CoachTab api={api} products={products || []} edit={edit} setMsg={setMsg} inp={inp} btn={btn} />}
           {tab === 'leads' && <LeadsTab api={api} inp={inp} btn={btn} setMsg={setMsg} />}
           {tab === 'price' && <PriceAdvisor products={products || []} ds={ds} api={api} inp={inp} setMsg={setMsg} />}
@@ -1340,6 +1477,7 @@ function Admin() {
                   </select>
                   <input className={inp} placeholder="PostEx tracking number" defaultValue={o.tracking || ''} onBlur={(e) => e.target.value.trim() !== (o.tracking || '') && setStatus(o, o.status, e.target.value.trim())} />
                   <a className="block rounded-full bg-[#25D366] px-4 py-2.5 text-center font-semibold text-white" target="_blank" rel="noreferrer" href={wa(o.phone) + '?text=' + encodeURIComponent(msgFor(o))}>Customer ko WhatsApp bhejein</a>
+                  <a className="block rounded-full border border-[#25D366] px-4 py-2.5 text-center font-semibold text-[#128c4a]" target="_blank" rel="noreferrer" href={waLinkFor(o.phone, orderConfirmText(o))}>📲 Poori confirmation (saman, address, website) bhejein</a>
                   <button className="w-full rounded-full bg-black/5 px-4 py-2 text-sm font-semibold text-red-700" disabled={busy} onClick={() => toggleBlock(o)}>{o.blocked ? 'Number unblock karein' : 'Is number ko block karein'}</button>
                 </div>
               ))}
