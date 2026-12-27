@@ -1,5 +1,38 @@
 [
   {
+    "id": "p-1798340914216",
+    "slug": "hulk-wireless-earbuds-unleash-the-power-of-sound-qy3s",
+    "name": "💚 HULK WIRELESS EARBUDS – UNLEASH THE POWER OF SOUND! 🎧",
+    "nameUr": "ہلک وائرلیس ایئربڈز",
+    "categoryId": "c-electronics",
+    "images": [
+      "/img/hulk-wireless-earbuds-unleash-the-power-of-sound-qy3s-1.webp",
+      "/img/hulk-wireless-earbuds-unleash-the-power-of-sound-qy3s-2.webp",
+      "/img/hulk-wireless-earbuds-unleash-the-power-of-sound-qy3s-3.webp",
+      "/img/hulk-wireless-earbuds-unleash-the-power-of-sound-qy3s-4.webp"
+    ],
+    "shortDescription": "Wireless earbuds for music lovers",
+    "description": "These earbuds are perfect for anyone who loves listening to music on the go. They are designed to provide a convenient and hassle-free listening experience.\n\nThe earbuds come with a wireless design, allowing you to move freely while listening to your favorite tunes. They are also easy to pair with your device, making it simple to start listening right away.\n\nWith their sleek design and comfortable fit, these earbuds are a great choice for anyone looking for a reliable and easy-to-use listening solution. They make a great gift idea for friends and family, and with our Cash on Delivery option, you can order now and pay later, so why wait to unleash the power of sound?",
+    "highlights": [
+      "Wireless design",
+      "Easy to pair",
+      "Comfortable fit",
+      "Sleek design",
+      "Great gift idea",
+      "Convenient to use"
+    ],
+    "price": 1100,
+    "salePrice": 850,
+    "stock": 5,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-27",
+    "og": "/img/og-hulk-wireless-earbuds-unleash-the-power-of-sound-qy3s.jpg",
+    "metaImage": "/img/meta-hulk-wireless-earbuds-unleash-the-power-of-sound-qy3s-qy8l.jpg"
+  },
+  {
     "id": "p-1797786504130",
     "slug": "collar-clip-wireless-earphone-qt-500-o0jl",
     "name": "Collar Clip Wireless Earphone QT-500",
