@@ -847,22 +847,52 @@ function orderConfirmText(o: P): string {
     `🛒 Hamari website: ${location.origin}`, `📲 Koi sawal ho to WhatsApp: ${SITE.phoneDisplay}`, '', 'Shukriya! Mughal Treasure Tech 🌟',
   ].join('\n')
 }
+/** How much the courier should collect: the full total, less any advance, or nothing if it is already paid. */
+function codOf(o: P): number {
+  const notes = String(o.notes || '')
+  if (/Poori payment mil chuki/.test(notes)) return 0
+  const m = notes.match(/COD Rs (\d+)/)
+  return m ? Number(m[1]) : Number(o.total)
+}
+/** Warm message sent after the customer confirms: thanks, what happens next, tracking, return promise, website. */
+function thankYouText(o: P, withTrack = true): string {
+  const cod = codOf(o)
+  return [
+    `Shukriya ${o.name}! 🎉`, `Aap ka order ${o.id} confirm ho gaya hai ✅`, '',
+    '📦 Hum aap ka saman achhi tarah pack kar ke jald dispatch karein ge. Dispatch hote hi tracking number aap ko yahin bhej dein ge.',
+    cod > 0 ? `🚚 Delivery 2-5 working days mein hogi. Parcel milne par ${money(cod)} dene honge (Cash on Delivery).` : '🚚 Delivery 2-5 working days mein hogi. Aap ki payment mukammal hai, parcel par kuch dena nahi.',
+    '🔁 Parcel kholte hi dekh lein: jo dikhaya wohi milay ga. Koi masla ho to 7 din ke andar bata dein, hum madad karein ge.',
+    ...(withTrack ? ['', `🔎 Order track karein: ${location.origin}/track?id=${o.id}`] : []), '',
+    `🛒 Dobara khareedari ke liye: ${location.origin}`, `📲 Koi bhi sawal: WhatsApp ${SITE.phoneDisplay}`, '',
+    'Hamare saath khareedari karne ka bohat shukriya! 🌟', 'Mughal Treasure Tech',
+  ].join('\n')
+}
 const waLinkFor = (ph: string, text: string) => 'https://wa.me/' + waNumber(ph) + '?text=' + encodeURIComponent(text)
 
 function ConfirmCard({ order, api, setMsg, onClose, onStatus }: { order: P; api: (path: string, body?: unknown) => Promise<any>; setMsg: (m: string) => void; onClose: () => void; onStatus?: () => void }) {
-  const [text, setText] = useState(orderConfirmText(order))
+  const [stage, setStage] = useState<'confirm' | 'thanks'>('confirm')
+  const [confirmText, setConfirmText] = useState(orderConfirmText(order))
+  const [thanksText, setThanksText] = useState(thankYouText(order))
   const [confirmed, setConfirmed] = useState(order.status === 'confirmed')
+  const text = stage === 'confirm' ? confirmText : thanksText
+  const setText = stage === 'confirm' ? setConfirmText : setThanksText
   const copy = async () => { try { await navigator.clipboard.writeText(text); setMsg('✅ Message copy ho gaya') } catch { setMsg(text) } }
-  const markConfirmed = async () => { try { await api('/api/order-status', { id: order.id, status: 'confirmed' }); setConfirmed(true); setMsg('✅ Order "confirmed" ho gaya'); onStatus?.() } catch (e: any) { setMsg('❌ ' + e.message) } }
+  const markConfirmed = async () => { try { await api('/api/order-status', { id: order.id, status: 'confirmed' }); setConfirmed(true); setStage('thanks'); setMsg('✅ Order "confirmed" ho gaya'); onStatus?.() } catch (e: any) { setMsg('❌ ' + e.message) } }
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-3 sm:items-center">
       <div className="max-h-[94vh] w-full max-w-md space-y-3 overflow-auto rounded-3xl bg-white p-4">
-        <div className="flex items-center justify-between"><h3 className="font-bold">✅ Order {order.id} ban gaya</h3><button className="text-3xl leading-none text-black/50" onClick={onClose} aria-label="Band karein">×</button></div>
-        <p className="text-sm text-black/70">Ab ye mukammal confirmation customer ko WhatsApp par bhejein. Message mein order, address, qeemat, delivery, return policy, tracking aur website ka link hai. Chahein to message badal sakte hain.</p>
-        <textarea className="w-full rounded-xl border border-black/15 bg-white px-3 py-2.5 text-sm" rows={14} value={text} onChange={(e) => setText(e.target.value)} />
-        <a className="block rounded-full bg-[#25D366] px-4 py-3 text-center font-semibold text-white" target="_blank" rel="noreferrer" href={waLinkFor(order.phone, text)}>📲 WhatsApp par confirmation bhejein</a>
+        <div className="flex items-center justify-between"><h3 className="font-bold">{stage === 'confirm' ? `✅ Order ${order.id} ban gaya` : `🎉 Order ${order.id} confirm`}</h3><button className="text-3xl leading-none text-black/50" onClick={onClose} aria-label="Band karein">×</button></div>
+        <div className="grid grid-cols-2 gap-1 text-center text-xs font-semibold">
+          <span className={'rounded-full px-2 py-1 ' + (stage === 'confirm' ? 'bg-brand-500 text-white' : 'bg-black/5 text-black/50')}>1) Confirmation bhejein</span>
+          <span className={'rounded-full px-2 py-1 ' + (stage === 'thanks' ? 'bg-brand-500 text-white' : 'bg-black/5 text-black/50')}>2) Shukriya bhejein</span>
+        </div>
+        <p className="text-sm text-black/70">{stage === 'confirm' ? 'Ye mukammal confirmation customer ko WhatsApp par bhejein (saman, address, qeemat, delivery, tracking, website). Chahein to message badal sakte hain.' : 'Customer ne confirm kar diya. Ab ye shukriya wala message bhejein (aage kya hoga, delivery, return, website).'}</p>
+        <textarea className="w-full rounded-xl border border-black/15 bg-white px-3 py-2.5 text-sm" rows={stage === 'confirm' ? 14 : 12} value={text} onChange={(e) => setText(e.target.value)} />
+        <a className="block rounded-full bg-[#25D366] px-4 py-3 text-center font-semibold text-white" target="_blank" rel="noreferrer" href={waLinkFor(order.phone, text)}>{stage === 'confirm' ? '📲 WhatsApp par confirmation bhejein' : '🎉 WhatsApp par shukriya bhejein'}</a>
         <button className="w-full rounded-full bg-black/5 px-4 py-2.5 font-semibold" onClick={copy}>Message copy karein</button>
-        {!confirmed ? <button className="w-full rounded-full bg-brand-500 px-4 py-3 font-semibold text-white" onClick={markConfirmed}>Customer ne CONFIRM likh diya ✅</button> : <p className="rounded-xl bg-green-50 px-3 py-2 text-center text-sm font-semibold text-green-800">Order confirmed hai ✅</p>}
+        {stage === 'confirm' && !confirmed && <button className="w-full rounded-full bg-brand-500 px-4 py-3 font-semibold text-white" onClick={markConfirmed}>Customer ne CONFIRM likh diya ✅ (phir shukriya message)</button>}
+        {stage === 'confirm' && confirmed && <button className="w-full rounded-full bg-brand-500 px-4 py-3 font-semibold text-white" onClick={() => setStage('thanks')}>🎉 Ab shukriya wala message dekhein</button>}
+        {stage === 'thanks' && <button className="w-full rounded-full bg-black/5 px-4 py-2.5 font-semibold" onClick={() => setStage('confirm')}>← Confirmation wala message</button>}
         <button className="w-full rounded-full bg-black/5 px-4 py-2.5 font-semibold" onClick={onClose}>Band karein</button>
       </div>
     </div>
@@ -1154,7 +1184,7 @@ function Admin() {
   const msgFor = (o: P) => {
     const m: Record<string, string> = {
       new: `Assalam o Alaikum ${o.name}, aap ka order ${o.id} hamein mil gaya hai. Shukriya!`,
-      confirmed: `Assalam o Alaikum ${o.name}, aap ka order ${o.id} confirm ho gaya hai.`,
+      confirmed: thankYouText(o, false),
       packed: `Assalam o Alaikum ${o.name}, aap ka order ${o.id} pack ho gaya hai aur jald dispatch hoga.`,
       dispatched: `Assalam o Alaikum ${o.name}, aap ka order ${o.id} PostEx se dispatch ho gaya hai.${o.tracking ? ' Tracking number: ' + o.tracking + '.' : ''}`,
       delivered: `Assalam o Alaikum ${o.name}, aap ka order ${o.id} deliver ho gaya hai. Shukriya, Mughal Treasure Tech ko chunne ka!`,
