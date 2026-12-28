@@ -861,7 +861,7 @@ function thankYouText(o: P, withTrack = true): string {
     `Shukriya ${o.name}! 🎉`, `Aap ka order ${o.id} confirm ho gaya hai ✅`, '',
     '📦 Hum aap ka saman achhi tarah pack kar ke jald dispatch karein ge. Dispatch hote hi tracking number aap ko yahin bhej dein ge.',
     cod > 0 ? `🚚 Delivery 2-5 working days mein hogi. Parcel milne par ${money(cod)} dene honge (Cash on Delivery).` : '🚚 Delivery 2-5 working days mein hogi. Aap ki payment mukammal hai, parcel par kuch dena nahi.',
-    '🔁 Parcel kholte hi dekh lein: jo dikhaya wohi milay ga. Koi masla ho to 7 din ke andar bata dein, hum madad karein ge.',
+    '🔁 Parcel kholte hi dekh lein: jo dikhaya wohi milay ga. Koi masla ho to 7 din ke andar track page par "Return / Complaint" dabayen ya yahin WhatsApp par bata dein, hum madad karein ge.',
     ...(withTrack ? ['', `🔎 Order track karein: ${location.origin}/track?id=${o.id}`] : []), '',
     `🛒 Dobara khareedari ke liye: ${location.origin}`, `📲 Koi bhi sawal: WhatsApp ${SITE.phoneDisplay}`, '',
     'Hamare saath khareedari karne ka bohat shukriya! 🌟', 'Mughal Treasure Tech',
@@ -975,6 +975,73 @@ function OfflineOrder({ api, products, inp, btn, setMsg, onCreated }: { api: (pa
   )
 }
 
+// ---------- Returns & complaints filed by customers on the Track page ----------
+const REQ_TYPE_LABEL: Record<string, string> = { damaged: 'Saman kharab / toota hua', wrong: 'Galat item', return: 'Return / exchange', late: 'Delivery mein der', other: 'Koi aur masla' }
+const REQ_STATUS_LABEL: Record<string, string> = { new: 'Naya', review: 'Jaanch', approved: 'Manzoor', rejected: 'Reject', done: 'Mukammal' }
+const REQ_STATUS_COLOR: Record<string, string> = { new: 'bg-red-100 text-red-800', review: 'bg-amber-100 text-amber-800', approved: 'bg-green-100 text-green-800', rejected: 'bg-black/10 text-black/60', done: 'bg-sky-100 text-sky-800' }
+/** Ready replies (editable). The same text is shown to the customer on the Track page and can be sent on WhatsApp. */
+function requestReplies(r: P): Array<[string, string, string]> {
+  const hi = `Assalam o Alaikum ${r.name || ''}!`
+  const tk = `(Ticket ${r.id}, Order ${r.order_id})`
+  return [
+    ['Mil gayi', `${hi} Aap ki shikayat ${tk} mil gayi hai. Hum jaanch kar ke 24 ghante ke andar aap ko batayein ge. Aap ke sabr ka shukriya.`, 'review'],
+    ['Photo/video maangein', `${hi} ${tk} Barae meharbani saman aur box ki 2-3 saaf photos ya chhoti video WhatsApp par bhej dein, taake hum jaldi hal kar sakein.`, 'review'],
+    ['Naya/sahi item bhejein', `${hi} Maazrat, aap ka masla ${tk} manzoor ho gaya ✅ Hum aap ko naya/sahi item bhej rahe hain, delivery ka kharcha hamari taraf se. Dispatch hote hi tracking number bhej dein ge.`, 'approved'],
+    ['Return manzoor', `${hi} Aap ki return request ${tk} manzoor ho gayi ✅ Item ko unused aur original packing mein rakhein. Pickup/courier ka tareeqa hum abhi WhatsApp par bata rahe hain. Item wapas milte hi aap ki raqam wapas kar di jaye gi.`, 'approved'],
+    ['Paisa wapas ho gaya', `${hi} Aap ki raqam wapas bhej di gayi hai ✅ ${tk} Hamare saath khareedari karne ka shukriya, hum behtar khidmat ki koshish karte rahein ge.`, 'done'],
+    ['Delivery mein der', `${hi} Delivery mein der ke liye maazrat ${tk}. Hum courier se aaj hi status check kar ke aap ko batate hain. Aap ka order jald pohancha diya jaye ga.`, 'review'],
+    ['Reject (wajah likhein)', `${hi} Maazrat, aap ki request ${tk} abhi hamari policy ke mutabiq manzoor nahi ho sakti. Wajah: ____. Aap ko koi sawal ho to hamein WhatsApp par bata dein.`, 'rejected'],
+  ]
+}
+function RequestsTab({ api, inp, setMsg }: { api: (path: string, body?: unknown) => Promise<any>; inp: string; setMsg: (m: string) => void }) {
+  const [list, setList] = useState<P[] | null>(null)
+  const [filter, setFilter] = useState<'open' | 'approved' | 'done' | 'rejected' | 'all'>('open')
+  const [reply, setReply] = useState<Record<string, string>>({})
+  const [photo, setPhoto] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState('')
+  const load = async () => { try { setList(await api('/api/requests')) } catch (e: any) { setMsg('❌ ' + e.message) } }
+  useEffect(() => { load() }, [])
+  const save = async (r: P, status: string, text?: string) => {
+    setBusy(r.id)
+    try { await api('/api/requests/update', { id: r.id, status, reply: text ?? reply[r.id] ?? r.reply ?? '' }); await load(); setMsg('✅ Save ho gaya (customer ko Track page par nazar aaye ga)') } catch (e: any) { setMsg('❌ ' + e.message) } finally { setBusy('') }
+  }
+  const showPhoto = async (id: string) => { try { const d = await api('/api/request-photo', { id }); setPhoto((x) => ({ ...x, [id]: d.photo || '' })) } catch (e: any) { setMsg('❌ ' + e.message) } }
+  const isOpen = (r: P) => r.status === 'new' || r.status === 'review'
+  const all = list || []
+  const counts = { open: all.filter(isOpen).length, approved: all.filter((r) => r.status === 'approved').length, done: all.filter((r) => r.status === 'done').length, rejected: all.filter((r) => r.status === 'rejected').length }
+  const shown = all.filter((r) => (filter === 'all' ? true : filter === 'open' ? isOpen(r) : r.status === filter))
+  const chip = (k: typeof filter, label: string, c?: number) => <button key={k} type="button" onClick={() => setFilter(k)} className={'rounded-full px-3 py-1.5 text-sm font-semibold ' + (filter === k ? 'bg-brand-500 text-white' : 'bg-black/5 text-black/70')}>{label}{c !== undefined ? ` (${c})` : ''}</button>
+  return (
+    <section className="space-y-4">
+      <div className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900"><b>↩️ Return aur complaints.</b> Customer Track page par order ID + phone daal kar request bhejta hai (photo ke saath bhi). Yahan aap jawab likhte hain, jo customer ko Track page par nazar aata hai, aur WhatsApp par bhi bhej sakte hain. Policy: 7 din ke andar, item unused aur original packing mein, galat ya kharab item free replace.</div>
+      <div className="flex flex-wrap gap-2">{chip('open', 'Khuli', counts.open)}{chip('approved', 'Manzoor', counts.approved)}{chip('done', 'Mukammal', counts.done)}{chip('rejected', 'Reject', counts.rejected)}{chip('all', 'Sab')}<button className="px-2 text-sm font-semibold text-brand-600" onClick={load}>🔄</button></div>
+      {list === null ? <p className="text-sm text-black/50">Load ho raha hai…</p> : shown.length === 0 ? <p className="text-sm text-black/50">Is filter mein koi request nahi.</p> : shown.map((r) => {
+        const text = reply[r.id] ?? r.reply ?? ''
+        return (
+          <div key={r.id} className={'space-y-2 rounded-2xl border p-4 text-sm ' + (r.status === 'new' ? 'border-red-300 bg-red-50/40' : 'border-black/10')}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0"><div className="font-bold">{r.id} · {REQ_TYPE_LABEL[r.type] || r.type}</div><div className="text-black/60">Order {r.order_id} · {r.name || '—'} · {r.phone || ''} · Rs {Number(r.total || 0).toLocaleString('en-PK')} ({r.order_status})</div></div>
+              <span className={'shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ' + (REQ_STATUS_COLOR[r.status] || '')}>{REQ_STATUS_LABEL[r.status] || r.status}</span>
+            </div>
+            <p className="whitespace-pre-line rounded-lg bg-black/5 px-3 py-2">{r.details}</p>
+            <p className="text-xs text-black/50">{new Date(r.created_at).toLocaleString()}</p>
+            {r.has_photo ? (photo[r.id] ? <img src={photo[r.id]} alt="" className="max-h-72 rounded-xl" /> : <button className="font-semibold text-sky-700" onClick={() => showPhoto(r.id)}>📷 Customer ki photo dekhein</button>) : <p className="text-xs text-black/40">Photo nahi lagayi (WhatsApp par maang sakte hain)</p>}
+            <details>
+              <summary className="cursor-pointer font-semibold text-purple-700">Tayyar jawab chunein</summary>
+              <div className="mt-2 flex flex-wrap gap-2">{requestReplies(r).map(([l, t, st]) => <button key={l} type="button" className="rounded-full bg-purple-50 px-3 py-1.5 font-semibold text-purple-800" onClick={() => { setReply((x) => ({ ...x, [r.id]: t })); if (r.status === 'new' && st) setMsg('Jawab bhar diya. Save dabane par status "' + REQ_STATUS_LABEL[st] + '" ho jaye ga.') }}>{l}</button>)}</div>
+            </details>
+            <textarea className={inp} rows={4} placeholder="Customer ko jawab (Track page par nazar aata hai)" value={text} maxLength={500} onChange={(e) => setReply((x) => ({ ...x, [r.id]: e.target.value }))} />
+            <div className="flex flex-wrap gap-1.5">
+              {(['review', 'approved', 'done', 'rejected'] as const).map((st) => <button key={st} type="button" disabled={busy === r.id} onClick={() => save(r, st, text)} className={'rounded-full px-3 py-1.5 text-xs font-bold ' + (r.status === st ? REQ_STATUS_COLOR[st] : 'border border-black/15 text-black/70')}>Save: {REQ_STATUS_LABEL[st]}</button>)}
+            </div>
+            {r.phone && text && <a className="block rounded-full bg-[#25D366] px-4 py-2.5 text-center font-semibold text-white" target="_blank" rel="noreferrer" href={waLinkFor(r.phone, text)}>📲 WhatsApp par jawab bhejein</a>}
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
 function Admin() {
   const [key, setKey] = useState('')
   const [products, setProducts] = useState<P[] | null>(null)
@@ -987,7 +1054,7 @@ function Admin() {
   const [stock, setStock] = useState('20')
   const [feat, setFeat] = useState(true)
   const [f, setF] = useState(empty)
-  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach' | 'offline'>('products')
+  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach' | 'offline' | 'requests'>('products')
   const [orders, setOrders] = useState<P[] | null>(null)
   const knownNew = useRef<number | null>(null)
   const [customers, setCustomers] = useState<P[] | null>(null)
@@ -1148,7 +1215,7 @@ function Admin() {
     `COD wasool karna hai: Rs ${cod.toLocaleString()}`, ...(o.notes ? [`Note: ${o.notes}`] : []),
   ].join('\n')
   const copyText = async (t: string) => { try { await navigator.clipboard.writeText(t); setMsg('✅ Copy ho gaya. Ab supplier ke app mein paste karein.') } catch { setMsg('Copy nahi hua, haath se copy kar lein.') } }
-  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach' | 'offline') => {
+  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach' | 'offline' | 'requests') => {
     setTab(t)
     if (t === 'orders' || t === 'sales') loadOrders()
     if (t === 'customers') loadCustomers()
@@ -1459,10 +1526,11 @@ function Admin() {
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price', 'leads', 'coach', 'offline'] as const).map((t) => (
-              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t === 'coach' ? '🩺 Business Coach' : t === 'offline' ? '📞 Offline Order' : t}{t === 'orders' && newOrders > 0 ? <span className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{newOrders}</span> : null}</button>
+            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price', 'leads', 'coach', 'offline', 'requests'] as const).map((t) => (
+              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t === 'coach' ? '🩺 Business Coach' : t === 'offline' ? '📞 Offline Order' : t === 'requests' ? '↩️ Complaints' : t}{t === 'orders' && newOrders > 0 ? <span className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{newOrders}</span> : null}</button>
             ))}
           </div>
+          {tab === 'requests' && <RequestsTab api={api} inp={inp} setMsg={setMsg} />}
           {tab === 'offline' && <OfflineOrder api={api} products={products || []} inp={inp} btn={btn} setMsg={setMsg} onCreated={loadOrders} />}
           {tab === 'coach' && <CoachTab api={api} products={products || []} edit={edit} setMsg={setMsg} inp={inp} btn={btn} />}
           {tab === 'leads' && <LeadsTab api={api} inp={inp} btn={btn} setMsg={setMsg} />}

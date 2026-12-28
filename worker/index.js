@@ -54,6 +54,9 @@ async function hashIp(ip) {
 }
 const CHAT_SCHEMA = `CREATE TABLE IF NOT EXISTS chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, ip TEXT, q TEXT, a TEXT)`
 const SETTINGS_SCHEMA = `CREATE TABLE IF NOT EXISTS site_settings (k TEXT PRIMARY KEY, v TEXT)`
+const REQ_SCHEMA = `CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, order_id TEXT, type TEXT, details TEXT, photo TEXT, status TEXT NOT NULL DEFAULT 'new', reply TEXT, ip TEXT)`
+const REQ_TYPES = ['damaged', 'wrong', 'return', 'late', 'other']
+const REQ_STATUS = ['new', 'review', 'approved', 'rejected', 'done']
 const NOTES_SCHEMA = `CREATE TABLE IF NOT EXISTS ai_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, q TEXT NOT NULL, a TEXT NOT NULL, ts TEXT)`
 const SUBS_SCHEMA = `CREATE TABLE IF NOT EXISTS subscribers (phone10 TEXT PRIMARY KEY, phone TEXT NOT NULL, ts TEXT NOT NULL, ip TEXT)`
 // Dropship: supplier name/phone/link and the supplier's price. Kept in the private database (never in the public products.json).
@@ -88,6 +91,7 @@ async function ensure(env) {
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS rate_ip_kind ON rate_log(ip, kind, ts)').run()
   await env.DB.prepare(CHAT_SCHEMA).run()
   await env.DB.prepare(NOTES_SCHEMA).run()
+  await env.DB.prepare(REQ_SCHEMA).run()
   await env.DB.prepare(SETTINGS_SCHEMA).run()
   await env.DB.prepare(SUBS_SCHEMA).run()
   await env.DB.prepare(DROPSHIP_SCHEMA).run()
@@ -797,6 +801,43 @@ export default {
         return json({ id: r.id, status: r.status === 'shipped' ? 'dispatched' : r.status, created_at: r.created_at, total: r.total, items, tracking: r.tracking || '', courier: 'PostEx' })
       } catch (e) { return json({ error: 'Kuch masla aa gaya, dobara try karein.' }, 400) }
     }
+    if (url.pathname === '/api/request' && req.method === 'POST') {
+      // Customer files a return / complaint for a delivered order (order ID + the phone used on the order must match).
+      try {
+        await ensure(env)
+        const b = await req.json()
+        const ip = await hashIp(req.headers.get('cf-connecting-ip') || 'unknown')
+        if (await tooMany(env, ip, 'request', 6, 3600e3)) return json({ error: 'Bohat zyada koshishen. Thori der baad dobara try karein ya WhatsApp karein.' }, 429)
+        const type = REQ_TYPES.includes(b.type) ? b.type : 'other'
+        const details = str(b.details, 800).trim()
+        if (details.length < 10) return json({ error: 'Masle ki tafseel kam az kam 10 huroof mein likhein.' }, 400)
+        const o = await env.DB.prepare('SELECT id, phone, status FROM orders WHERE id = ?').bind(str(b.orderId, 40).trim()).first()
+        const p10 = digits(b.phone)
+        if (!o || digits(o.phone) !== p10 || p10.length < 10) { await noteHit(env, ip, 'request'); return json({ error: 'Order ID ya phone number sahi nahi.' }, 404) }
+        if (o.status === 'cancelled') return json({ error: 'Ye order cancel ho chuka hai.' }, 400)
+        const dup = await env.DB.prepare("SELECT id FROM requests WHERE order_id = ? AND type = ? AND status IN ('new','review')").bind(o.id, type).first()
+        if (dup) return json({ ok: true, id: dup.id, duplicate: true })
+        const photo = typeof b.photo === 'string' && /^data:image\/(jpeg|webp|png);base64,/.test(b.photo) && b.photo.length <= 300000 ? b.photo : ''
+        const id = 'RQ-' + Date.now().toString(36).toUpperCase().slice(-6)
+        const now = new Date().toISOString()
+        await env.DB.prepare('INSERT INTO requests (id, created_at, updated_at, order_id, type, details, photo, status, reply, ip) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(id, now, now, o.id, type, details, photo, 'new', '', ip).run()
+        await noteHit(env, ip, 'request')
+        return json({ ok: true, id })
+      } catch (e) { return json({ error: 'Kuch masla aa gaya, dobara try karein.' }, 400) }
+    }
+    if (url.pathname === '/api/request-list' && req.method === 'POST') {
+      try {
+        await ensure(env)
+        const b = await req.json()
+        const ip = await hashIp(req.headers.get('cf-connecting-ip') || 'unknown')
+        if (await tooMany(env, ip, 'reqlist', 20, 15 * 60e3)) return json({ error: 'Bohat zyada koshishen.' }, 429)
+        await noteHit(env, ip, 'reqlist')
+        const o = await env.DB.prepare('SELECT id, phone FROM orders WHERE id = ?').bind(str(b.orderId, 40).trim()).first()
+        if (!o || digits(o.phone) !== digits(b.phone) || digits(b.phone).length < 10) return json({ list: [] })
+        const { results } = await env.DB.prepare('SELECT id, created_at, type, status, reply FROM requests WHERE order_id = ? ORDER BY created_at DESC LIMIT 10').bind(o.id).all()
+        return json({ list: results || [] })
+      } catch (e) { return json({ list: [] }) }
+    }
     if (url.pathname === '/api/reviews' && req.method === 'GET') {
       try {
         await ensure(env)
@@ -1071,6 +1112,24 @@ export default {
         const compact = { numbers: rep0.numbers, problems: rep0.problems.map((x) => x.title), focus: rep0.focus.map((x) => `${x.name} (stock ${x.stock}, Rs ${x.price})`), deadStock: rep0.clearance.slice(0, 8).map((x) => `${x.name} (stock ${x.stock}, Rs ${x.price})`) }
         const sys = `You are a practical e-commerce coach for a part-time seller in Lahore, Pakistan. He sells electronics accessories and kids items with Cash on Delivery, has a 12-hour full-time job, little sales experience and unsold stock, and is stressed. Be kind, realistic and specific. Give small steps he can do THIS WEEK in under 90 minutes a day. Never promise income. No spam tactics (no mass messaging strangers, no fake reviews or fake urgency). Suggest cheap tests and a loss limit. Use ONLY the store data below for facts about his store; if something is missing, say so and ask for it. Reply in simple Roman Urdu mixed with English business words, at most 200 words, short bullet lines.\nSTORE DATA: ${JSON.stringify(compact)}`
         try { return json({ answer: (await askLong(env, [{ role: 'system', content: sys }, { role: 'user', content: q }], 700)).slice(0, 2500) }) } catch (e) { return json({ error: 'Coach abhi jawab nahi de saka, thori der baad try karein.' }, 502) }
+      }
+      if (url.pathname === '/api/requests' && req.method === 'GET') {
+        await ensure(env)
+        const { results } = await env.DB.prepare("SELECT r.id, r.created_at, r.updated_at, r.order_id, r.type, r.details, CASE WHEN r.photo != '' THEN 1 ELSE 0 END AS has_photo, r.status, r.reply, o.name, o.phone, o.total, o.status AS order_status FROM requests r LEFT JOIN orders o ON o.id = r.order_id ORDER BY (r.status = 'new') DESC, (r.status = 'review') DESC, r.created_at DESC LIMIT 200").all()
+        return json(results || [])
+      }
+      if (url.pathname === '/api/request-photo' && req.method === 'POST') {
+        await ensure(env)
+        const b = await req.json()
+        const r = await env.DB.prepare('SELECT photo FROM requests WHERE id = ?').bind(str(b.id, 30)).first()
+        return json({ photo: r ? r.photo : '' })
+      }
+      if (url.pathname === '/api/requests/update' && req.method === 'POST') {
+        await ensure(env)
+        const b = await req.json()
+        if (!REQ_STATUS.includes(b.status)) return json({ error: 'Galat status' }, 400)
+        await env.DB.prepare('UPDATE requests SET status = ?, reply = ?, updated_at = ? WHERE id = ?').bind(b.status, str(b.reply, 500), new Date().toISOString(), str(b.id, 30)).run()
+        return json({ ok: true })
       }
       if (url.pathname === '/api/site-settings' && req.method === 'POST') {
         await ensure(env)

@@ -19,6 +19,13 @@ function Page() {
         <li>Items must be unused and in original packaging</li>
         <li>Wrong or damaged items are replaced at no extra cost</li>
       </ul>
+      <h2>How to return or complain</h2>
+      <ol>
+        <li>Open the <a href="/track">Track Order</a> page and enter your Order ID and phone number.</li>
+        <li>Press <b>Return / Complaint</b>, choose the problem, add a short note and a photo if you can.</li>
+        <li>You get a ticket number. We reply within 24 hours on WhatsApp and on the same page.</li>
+        <li>You can also message us on WhatsApp with your Order ID.</li>
+      </ol>
     </PageShell>
   )
 }
