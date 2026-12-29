@@ -1,5 +1,38 @@
 [
   {
+    "id": "p-1798534169763",
+    "slug": "electronic-writing-pad-12-inches-t31f",
+    "name": "Electronic Writing Pad 12 inches ",
+    "nameUr": "الیکٹرانک لکھنے کا پلیٹ",
+    "categoryId": "c-kids",
+    "images": [
+      "/img/electronic-writing-pad-12-inches-t31f-1.webp",
+      "/img/electronic-writing-pad-12-inches-t31f-2.webp",
+      "/img/electronic-writing-pad-12-inches-t31f-3.webp",
+      "/img/electronic-writing-pad-12-inches-t31f-4.webp"
+    ],
+    "shortDescription": "Create and draw with ease on this 12-inch LCD electronic writing pad, perfect for kids and adults alike.",
+    "description": "Introducing the Electronic Writing Pad, a fun and interactive way for kids to express their creativity and learn to write. This 12-inch LCD electronic writing pad is perfect for children aged 3 and above, providing a fun and engaging way to develop their fine motor skills and hand-eye coordination.\n\nThe Electronic Writing Pad is easy to use, with a simple and intuitive interface that allows kids to draw and write with ease. The pad's large screen provides ample space for kids to create their masterpieces, and the built-in stylus makes it easy for them to control their strokes and lines.\n\nThis Electronic Writing Pad is a great gift idea for kids who love to draw and create. It's also a great way to keep them entertained on long car rides or during quiet time. And with Cash on Delivery available, you can order this Electronic Writing Pad with confidence and convenience.",
+    "highlights": [
+      "12-inch LCD screen",
+      "Perfect for kids aged 3 and above",
+      "Easy to use and intuitive interface",
+      "Built-in stylus for precise control",
+      "Large screen for ample creative space",
+      "Great gift idea for kids who love to draw"
+    ],
+    "price": 1200,
+    "salePrice": 990,
+    "stock": 20,
+    "rating": 0,
+    "reviews": 0,
+    "featured": true,
+    "isNew": true,
+    "createdAt": "2026-12-29",
+    "og": "/img/og-electronic-writing-pad-12-inches-t31f.jpg",
+    "metaImage": "/img/meta-electronic-writing-pad-12-inches-t31f-t3ur.jpg"
+  },
+  {
     "id": "p-1798534059565",
     "slug": "magnetic-construction-set-42-pc-s-qq0d",
     "name": "Magnetic Construction Set 42 PC's ",
