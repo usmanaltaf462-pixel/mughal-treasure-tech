@@ -46,6 +46,8 @@ export interface Product {
   combo?: { items: Array<{ id: string; name: string; slug: string }> }
   /** Facts + FAQ the product chat bot uses to answer customers (specs, battery, box contents, warranty…). */
   botInfo?: string
+  /** The seller's plain, honest opinion shown to customers (quality grade, who it suits, own test, checked before dispatch). */
+  honest?: Honest
   /** YouTube watch link or an uploaded /vid/xxx.mp4 file. */
   video?: string | null
   createdAt: string
@@ -169,4 +171,14 @@ export function comboProduct(c: Combo): Product | null {
 }
 export function getCombos(): Array<Product> {
   return dealConfig.combos.map(comboProduct).filter((p): p is Product => !!p)
+}
+
+// ---------- Honest Card ----------
+export type HonestGrade = 'budget' | 'medium' | 'good' | 'premium'
+export interface Honest { grade?: HonestGrade; checked?: boolean; forWho?: string; notFor?: string; tested?: string }
+export const HONEST_GRADES: Record<HonestGrade, { label: string; line: string; cls: string }> = {
+  budget: { label: 'Budget', line: 'Sasti qeemat, rozana halke istemal ke liye', cls: 'bg-amber-100 text-amber-800' },
+  medium: { label: 'Medium', line: 'Qeemat ke hisaab se theek quality', cls: 'bg-sky-100 text-sky-800' },
+  good: { label: 'Achhi', line: 'Achhi quality, rozana ke liye bharosemand', cls: 'bg-green-100 text-green-800' },
+  premium: { label: 'Premium', line: 'Umda quality aur finishing', cls: 'bg-purple-100 text-purple-800' },
 }

@@ -5,6 +5,7 @@ import { QtyStepper } from '@/components/CartDrawer'
 import { Price } from '@/components/Price'
 import { ProductCard } from '@/components/ProductCard'
 import { ProductVideo } from '@/components/ProductVideo'
+import { HonestCard } from '@/components/HonestCard'
 import { Reviews } from '@/components/Reviews'
 import { dealTiers, effectivePrice, getCategory, getProductBySlug, nextTier, products, dropActive, flashActive, tierPercent } from '@/data/catalog'
 import { Countdown } from '@/components/Countdown'
@@ -113,6 +114,8 @@ function ProductPage() {
             {dropActive(product) && product.drop && <p className="mt-1 text-sm font-semibold text-emerald-700">📉 Price drop: pehle {formatPKR(product.drop.from)}</p>}
             <p className="mt-1 text-xs text-ink/50">Inclusive of all taxes</p>
           </div>
+
+          <HonestCard honest={product.honest} />
 
           {!product.combo && dealTiers.length > 0 && (
             <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm">

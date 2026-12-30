@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { SITE } from '@/lib/site'
-import { pakistanCities } from '@/data/catalog'
+import { HONEST_GRADES, pakistanCities } from '@/data/catalog'
 import { DEFAULT_HIJRI_OFFSET, hijriText } from '@/lib/calendar'
 
 export const Route = createFileRoute('/admin')({
@@ -1042,6 +1042,23 @@ function RequestsTab({ api, inp, setMsg }: { api: (path: string, body?: unknown)
   )
 }
 
+type HonestBulk = { grade: 'keep' | 'clear' | keyof typeof HONEST_GRADES; checked: 'keep' | 'yes' | 'no'; scope: 'all' | 'missing' }
+/** Applies the chosen Honest Card status to many products at once (never touches the texts the owner wrote per product). */
+function applyHonestBulk(list: P[], o: HonestBulk): P[] {
+  return list.map((p) => {
+    if (o.scope === 'missing' && p.honest && (p.honest.grade || p.honest.checked)) return p
+    const h: P = { ...(p.honest || {}) }
+    if (o.grade === 'clear') delete h.grade
+    else if (o.grade !== 'keep') h.grade = o.grade
+    if (o.checked === 'yes') h.checked = true
+    else if (o.checked === 'no') delete h.checked
+    const next: P = { ...p }
+    if (!h.grade && !h.checked && !h.forWho && !h.notFor && !h.tested) delete next.honest
+    else next.honest = h
+    return next
+  })
+}
+
 function Admin() {
   const [key, setKey] = useState('')
   const [products, setProducts] = useState<P[] | null>(null)
@@ -1081,6 +1098,7 @@ function Admin() {
   const [ds, setDs] = useState<Record<string, P>>({})
   const [views, setViews] = useState<Record<string, P> | null>(null)
   const [hOff, setHOff] = useState<number | null>(null)
+  const [hb, setHb] = useState<HonestBulk>({ grade: 'keep', checked: 'keep', scope: 'missing' })
   const [sortBy, setSortBy] = useState<'new' | 'views'>('new')
   const [dsNew, setDsNew] = useState<DsForm>(emptyDs)
   const [dsEdit, setDsEdit] = useState<DsForm>(emptyDs)
@@ -1191,6 +1209,17 @@ function Admin() {
   const loadReviews = () => run('Reviews load ho rahe hain…', async () => { setReviews(await api('/api/admin-reviews')); setMsg('') })
   const loadHijri = async () => { try { const r = await fetch('/api/site-settings', { cache: 'no-store' }); const d = await r.json(); setHOff(typeof d.hijriOffset === 'number' ? d.hijriOffset : DEFAULT_HIJRI_OFFSET) } catch { setHOff(DEFAULT_HIJRI_OFFSET) } }
   const setHijri = async (v: number) => { try { await api('/api/site-settings', { hijriOffset: v }); setHOff(v); setMsg('✅ Islami date badal gayi (website par 5 minute tak mein nazar aaye gi).') } catch (e: any) { setMsg('❌ ' + e.message) } }
+  const bulkHonest = async () => {
+    const list = products || []
+    const next = applyHonestBulk(list, hb)
+    const changed = next.filter((p, i) => JSON.stringify(p.honest || null) !== JSON.stringify(list[i].honest || null)).length
+    if (hb.grade === 'keep' && hb.checked === 'keep') return setMsg('❌ Pehle koi status chunein (quality ya "check hota hai").')
+    if (!changed) return setMsg('Kisi product mein tabdeeli nahi hui (shayad status pehle se laga hai).')
+    const g = hb.grade === 'keep' ? '' : hb.grade === 'clear' ? 'quality hatayen' : `quality "${HONEST_GRADES[hb.grade].label}"`
+    const c = hb.checked === 'keep' ? '' : hb.checked === 'yes' ? '"dispatch se pehle check ✅" lagayen' : '"check" ka nishan hatayen'
+    if (!confirm(`${changed} products par ${[g, c].filter(Boolean).join(' aur ')}?${hb.checked === 'yes' ? '\n\nYe nishan tabhi lagayen jab aap sach mein har piece dispatch se pehle check karte hon.' : ''}`)) return
+    await commit(next, {}, `${changed} products par Honest Card status lag gaya (1-2 minute mein site par).`)
+  }
   const loadViews = async () => { try { setViews(await api('/api/product-views')) } catch { /* views are optional */ } }
   const loadStats = () => run('Visitors load ho rahe hain…', async () => { setStats(await api('/api/stats')); setMsg('') })
   const loadDs = async () => {
@@ -1462,7 +1491,7 @@ function Admin() {
   const copyCombo = async (c: P) => { const u = location.origin + '/product/' + c.slug; try { await navigator.clipboard.writeText(u); setMsg('✅ Combo ka link copy ho gaya.') } catch { setMsg(u) } }
   const edit = (p: P) => {
     setEditing(p)
-    setEf({ botInfo: p.botInfo || '', name: p.name || '', nameUr: p.nameUr || '', categoryId: p.categoryId, price: String(p.price ?? ''), sale: p.salePrice ? String(p.salePrice) : '', stock: String(p.stock ?? 0), shortDescription: p.shortDescription || '', description: p.description || '', highlights: (p.highlights || []).join('\n') })
+    setEf({ hGrade: p.honest?.grade || '', hChecked: !!p.honest?.checked, hFor: p.honest?.forWho || '', hNot: p.honest?.notFor || '', hTest: p.honest?.tested || '', botInfo: p.botInfo || '', name: p.name || '', nameUr: p.nameUr || '', categoryId: p.categoryId, price: String(p.price ?? ''), sale: p.salePrice ? String(p.salePrice) : '', stock: String(p.stock ?? 0), shortDescription: p.shortDescription || '', description: p.description || '', highlights: (p.highlights || []).join('\n') })
     const r = ds[p.id]; setDsEdit(r ? { on: true, supplier: r.supplier || '', phone: r.phone || '', link: r.link || '', cost: String(r.cost), profit: String(r.profit || 0) } : emptyDs)
     setEKeep([...(p.images || [])]); setENew([]); setEDetails(''); setEVidUrl(''); setEVidFile(null); setEVidSaved(p.video || null)
   }
@@ -1504,6 +1533,13 @@ function Admin() {
     }
     if (video) next.video = video; else delete next.video
     if (!next.botInfo) delete next.botInfo
+    const hn: P = {}
+    if (ef.hGrade) hn.grade = ef.hGrade
+    if (ef.hChecked) hn.checked = true
+    if (String(ef.hFor || '').trim()) hn.forWho = String(ef.hFor).trim().slice(0, 160)
+    if (String(ef.hNot || '').trim()) hn.notFor = String(ef.hNot).trim().slice(0, 160)
+    if (String(ef.hTest || '').trim()) hn.tested = String(ef.hTest).trim().slice(0, 160)
+    if (Object.keys(hn).length) next.honest = hn; else delete next.honest
     next.drop = eff(next) === eff(p) ? (p.drop ?? null) : eff(next) < eff(p) ? { from: eff(p), at: new Date().toISOString() } : null
     try { const ob = await makeOgCard(next, eNew[0] || next.images[0]); images[`public/img/og-${p.slug}.jpg`] = await blobToB64(ob); next.og = `/img/og-${p.slug}.jpg` } catch { /* link preview picture is optional */ }
     if (!p.metaImage || next.images[0] !== p.images[0]) {
@@ -1866,6 +1902,28 @@ function Admin() {
             <button className={btn} disabled={busy} onClick={publish}>Publish</button>
           </section>
           <section className="space-y-2">
+            <div className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 text-sm">
+              <h2 className="font-bold">🤝 Honest Card: sab products par ek saath status</h2>
+              <p className="text-xs text-black/60">Product page par "Hamari saaf raye" dikhta hai (quality, kis ke liye, kis ke liye nahi, hamara test). Yahan se sab products par quality aur "dispatch se pehle check" ka nishan ek saath lagayen. Har product ki alag lines Edit mein likhein.</p>
+              <div className="grid grid-cols-2 gap-2">
+                <select className={inp} value={hb.grade} onChange={(e) => setHb({ ...hb, grade: e.target.value as HonestBulk['grade'] })}>
+                  <option value="keep">Quality: mat badlein</option>
+                  {Object.entries(HONEST_GRADES).map(([k, v]) => <option key={k} value={k}>Quality: {v.label}</option>)}
+                  <option value="clear">Quality: hatayen</option>
+                </select>
+                <select className={inp} value={hb.checked} onChange={(e) => setHb({ ...hb, checked: e.target.value as HonestBulk['checked'] })}>
+                  <option value="keep">Check nishan: mat badlein</option>
+                  <option value="yes">Check ✅ lagayen</option>
+                  <option value="no">Check nishan hatayen</option>
+                </select>
+              </div>
+              <select className={inp} value={hb.scope} onChange={(e) => setHb({ ...hb, scope: e.target.value as HonestBulk['scope'] })}>
+                <option value="missing">Sirf un products par jin par abhi status nahi laga</option>
+                <option value="all">Sab products par (purana status badal jaye ga)</option>
+              </select>
+              <button className={btn + ' w-full'} disabled={busy} onClick={bulkHonest}>Status lagayen</button>
+              <p className="text-xs text-amber-700">"Check ✅" tabhi lagayen jab aap sach mein har piece dispatch se pehle chalate hon. Customer is par bharosa karta hai.</p>
+            </div>
             <h2 className="font-bold">Maujooda products ({products.length})</h2>
             <div className="flex items-center justify-between gap-2 text-sm">
               <label className="flex items-center gap-2">Tarteeb:
@@ -1883,6 +1941,7 @@ function Admin() {
               <div key={p.id} className={'flex items-center gap-3 rounded-xl border border-black/10 p-2 ' + (p.hidden ? 'opacity-50' : '')}>
                 <img src={p.images[0]} alt="" className="h-14 w-14 rounded-lg object-cover" />
                 <div className="min-w-0 flex-1 text-sm"><div className="truncate font-semibold">{p.name}</div><div>Rs {curPrice(p)} · stock {p.stock}{p.featured ? ' · ★' : ''}{flashOn(p) ? ' · ⚡' : ''}{p.hidden ? ' · HIDDEN' : ''}</div>
+                  <div className={'text-xs font-semibold ' + (p.honest?.grade || p.honest?.checked ? 'text-emerald-700' : 'text-amber-700')}>{p.honest?.grade || p.honest?.checked ? `🤝 ${p.honest?.grade ? HONEST_GRADES[p.honest.grade as keyof typeof HONEST_GRADES].label : 'Quality nahi likhi'}${p.honest?.checked ? ' · Tested ✅' : ''}` : '🤝 Honest Card nahi laga'}</div>
                   {views && (() => { const v = views[p.slug]; return v ? <div className="text-xs font-semibold text-sky-700">👁 Aaj {v.t} · 7 din {v.w} · 30 din {v.m} · Total {v.v}</div> : <div className="text-xs text-black/40">👁 Abhi tak koi view nahi</div> })()}
                   {ds[p.id] && <div className="text-xs font-semibold text-amber-700">📦 {ds[p.id].supplier || 'Dropship'} · munafa Rs {(curPrice(p) - ds[p.id].cost).toLocaleString()}</div>}
                   <select className="mt-1 max-w-full rounded-lg border border-black/15 bg-white px-1.5 py-0.5 text-xs" value={p.categoryId} disabled={busy} onChange={(e) => setCategory(p, e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
@@ -1924,6 +1983,17 @@ function Admin() {
             <input className={inp} placeholder="Chhoti description" value={ef.shortDescription} onChange={(e) => setEf({ ...ef, shortDescription: e.target.value })} />
             <textarea className={inp} rows={9} placeholder="Description" value={ef.description} onChange={(e) => setEf({ ...ef, description: e.target.value })} />
             <textarea className={inp} rows={5} placeholder="Features (har line mein ek)" value={ef.highlights} onChange={(e) => setEf({ ...ef, highlights: e.target.value })} />
+            <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
+              <div className="text-sm font-semibold">🤝 Honest Card (customer ko saaf raye)</div>
+              <select className={inp} value={ef.hGrade || ''} onChange={(e) => setEf({ ...ef, hGrade: e.target.value })}>
+                <option value="">Quality chunein (optional)</option>
+                {Object.entries(HONEST_GRADES).map(([k, v]) => <option key={k} value={k}>{v.label}: {v.line}</option>)}
+              </select>
+              <input className={inp} maxLength={160} placeholder="Kis ke liye theek hai (jaise: calls aur gaanon ke liye)" value={ef.hFor || ''} onChange={(e) => setEf({ ...ef, hFor: e.target.value })} />
+              <input className={inp} maxLength={160} placeholder="Kis ke liye nahi (jaise: gaming ya studio quality ke liye nahi)" value={ef.hNot || ''} onChange={(e) => setEf({ ...ef, hNot: e.target.value })} />
+              <input className={inp} maxLength={160} placeholder="Hamara test (jaise: awaaz saaf, battery 4-5 ghante)" value={ef.hTest || ''} onChange={(e) => setEf({ ...ef, hTest: e.target.value })} />
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!ef.hChecked} onChange={(e) => setEf({ ...ef, hChecked: e.target.checked })} /> Dispatch se pehle har piece chala kar check karta/karti hoon ✅ (sirf sach ho to lagayen)</label>
+            </div>
             <BotInfoField value={ef.botInfo || ''} setValue={(v) => setEf({ ...ef, botInfo: v })} name={String(ef.name || '')} api={api} setMsg={setMsg} inp={inp} />
             <div className="space-y-2 rounded-xl border border-black/10 p-3">
               <div className="text-sm font-semibold">Photos</div>

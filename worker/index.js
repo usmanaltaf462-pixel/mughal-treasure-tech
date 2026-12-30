@@ -61,6 +61,17 @@ const NOTES_SCHEMA = `CREATE TABLE IF NOT EXISTS ai_notes (id INTEGER PRIMARY KE
 const SUBS_SCHEMA = `CREATE TABLE IF NOT EXISTS subscribers (phone10 TEXT PRIMARY KEY, phone TEXT NOT NULL, ts TEXT NOT NULL, ip TEXT)`
 // Dropship: supplier name/phone/link and the supplier's price. Kept in the private database (never in the public products.json).
 const DROPSHIP_SCHEMA = `CREATE TABLE IF NOT EXISTS dropship (product_id TEXT PRIMARY KEY, supplier TEXT, phone TEXT, link TEXT, cost INTEGER NOT NULL, profit INTEGER, updated_at TEXT)`
+const HONEST_LINE = { budget: 'Budget quality (sasti qeemat, rozana halka istemal)', medium: 'Medium quality (qeemat ke hisaab se theek)', good: 'Achhi quality (rozana ke liye bharosemand)', premium: 'Premium quality' }
+function honestText(h) {
+  if (!h || typeof h !== 'object') return ''
+  const o = []
+  if (HONEST_LINE[h.grade]) o.push('Quality: ' + HONEST_LINE[h.grade])
+  if (h.forWho) o.push('Kis ke liye theek: ' + String(h.forWho).slice(0, 160))
+  if (h.notFor) o.push('Kis ke liye nahi: ' + String(h.notFor).slice(0, 160))
+  if (h.tested) o.push('Hamara test: ' + String(h.tested).slice(0, 160))
+  if (h.checked) o.push('Dispatch se pehle har piece check hota hai: haan')
+  return o.join('\n')
+}
 const LEADS_SCHEMA = `CREATE TABLE IF NOT EXISTS leads (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, name TEXT, phone TEXT, product TEXT, source TEXT, status TEXT NOT NULL DEFAULT 'new', note TEXT, follow_up TEXT, order_id TEXT)`
 const LEAD_STATUS = ['new', 'pending', 'ordered', 'lost']
 const RATE_SCHEMA = `CREATE TABLE IF NOT EXISTS rate_log (ip TEXT NOT NULL, kind TEXT NOT NULL, ts TEXT NOT NULL)`
@@ -194,6 +205,7 @@ Category: ${ctx.category}
 Description: ${ctx.full}
 ${ctx.features.length ? 'Key features: ' + ctx.features.join('; ') : ''}
 ${ctx.info ? "Owner's detailed facts and answers (most reliable, use these first):\n" + ctx.info : ''}
+${ctx.honest ? "The shop owner's own honest card (his plain opinion; share it openly when asked about quality, never oversell):\n" + ctx.honest : ''}
 HOW TO ANSWER PRODUCT QUESTIONS: use the knowledge above and read it sensibly (explain features in simple words, say who the product suits, compare with similar listed products when asked). Use the exact wording given for numbers such as versions, hours or sizes. If the knowledge does not contain the answer (exact battery hours, warranty, colours, compatibility, box contents), never guess: say you are not sure, offer WhatsApp 0307 8867068, and end the message with <unknown/>.
 ORDER TAKING: you can take the order for this product in this chat.
 - If the customer wants to order, ask for what is still missing, one or two things at a time: quantity (default 1), full name, mobile number (03XX XXXXXXX), city, complete address (house, street, area).
@@ -340,6 +352,12 @@ async function commit(env, products, images, categories, videos, deals) {
     if (p.metaImage != null && p.metaImage !== '' && !/^\/img\/meta-[a-z0-9-]{1,80}\.jpg$/.test(String(p.metaImage))) throw new Error('Catalog picture ka path sahi nahi')
     if (typeof p.description === 'string' && p.description.length > 4000) throw new Error('Description bohat lambi hai')
     if (p.botInfo != null && String(p.botInfo).length > 4000) throw new Error('Bot ki maloomat bohat lambi hain (4000 huroof tak)')
+    if (p.honest != null) {
+      const h = p.honest
+      if (typeof h !== 'object' || Array.isArray(h)) throw new Error('Honest card ka format sahi nahi')
+      if (h.grade && !HONEST_LINE[h.grade]) throw new Error('Honest card ki quality sahi nahi')
+      for (const k of ['forWho', 'notFor', 'tested']) if (h[k] != null && String(h[k]).length > 160) throw new Error('Honest card ki line bohat lambi hai (160 huroof tak)')
+    }
   }
   const entries = []
   for (const [path, b64] of Object.entries(images || {})) {
@@ -893,7 +911,7 @@ export default {
       try {
         const b = await req.json()
         const prod = b.product ? chatProduct(b.product) : null
-        const ctx = prod ? { name: prod.name, slug: prod.slug, price: unitFor(prod, 1), stock: prod.stock, desc: String(prod.shortDescription || '').slice(0, 200), full: String(prod.description || '').slice(0, 1800), features: (Array.isArray(prod.highlights) ? prod.highlights : []).slice(0, 12).map((h) => String(h).slice(0, 80)), info: String(prod.botInfo || '').slice(0, 3000), category: ((CATEGORIES.find((c) => c.id === prod.categoryId) || {}).name) || '' } : null
+        const ctx = prod ? { name: prod.name, slug: prod.slug, price: unitFor(prod, 1), stock: prod.stock, desc: String(prod.shortDescription || '').slice(0, 200), full: String(prod.description || '').slice(0, 1800), features: (Array.isArray(prod.highlights) ? prod.highlights : []).slice(0, 12).map((h) => String(h).slice(0, 80)), info: String(prod.botInfo || '').slice(0, 3000), honest: honestText(prod.honest), category: ((CATEGORIES.find((c) => c.id === prod.categoryId) || {}).name) || '' } : null
         const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(ctx ? -14 : -8).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: str(m.content, 500).trim() })).filter((m) => m.content)
         if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return json({ error: 'Sawal likhein' }, 400)
         await ensure(env)
