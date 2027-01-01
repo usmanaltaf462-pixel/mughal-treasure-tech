@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { SITE } from '@/lib/site'
 import { HONEST_GRADES, pakistanCities } from '@/data/catalog'
 import { DEFAULT_HIJRI_OFFSET, hijriText } from '@/lib/calendar'
+import { askAddressText, checkAddress, cleanAddress } from '@/lib/address'
 
 export const Route = createFileRoute('/admin')({
   head: () => ({ meta: [{ title: 'Admin — Mughal Treasure Tech' }, { name: 'robots', content: 'noindex,nofollow' }] }),
@@ -813,20 +814,6 @@ function CoachTab({ api, products, edit, setMsg, inp, btn }: { api: (path: strin
 }
 
 // ---------- Offline orders: address check + full WhatsApp confirmation ----------
-type AddrCheck = { ok: boolean; required: boolean; label: string }
-function checkAddress(address: string, city: string, phone: string): AddrCheck[] {
-  const a = address.trim()
-  const ph = String(phone).replace(/[\s-]/g, '')
-  return [
-    { ok: /^(?:\+?92|0)?3\d{9}$/.test(ph), required: true, label: 'Mobile number sahi hai (jaise 0300 1234567)' },
-    { ok: a.length >= 20, required: true, label: 'Address kaafi tafseel se likha hai (kam az kam 20 huroof)' },
-    { ok: /\d|house|ghar|makan|plot|flat|shop|dukan|office|building|villa|مکان|دکان/i.test(a), required: true, label: 'House / shop / plot number likha hai' },
-    { ok: /\b(gali|galli|street|st\.?|road|rd\.?|block|sector|phase|lane|avenue|ave|chowk|market|bazaar|bazar|mohalla|moh)\b|گلی|محلہ|بلاک|سڑک/i.test(a), required: true, label: 'Gali / street / block / road likha hai' },
-    { ok: !!city, required: true, label: 'City chuni hai' },
-    { ok: /town|colony|society|nagar|abad|garden|park|housing|scheme|villas|village|gaon|pind|city|محلہ|ٹاؤن|کالونی/i.test(a), required: false, label: 'Area / town / society likhi hai' },
-    { ok: /near|nazdeek|nazdik|qareeb|samne|samnay|opposite|bagal|behind|piche|masjid|mosque|school|hospital|chowk|stop|pulli|petrol|bank|dhaba|bakery|مسجد|اسکول/i.test(a), required: false, label: 'Koi nishani (landmark) likhi hai: masjid, school, chowk waghera' },
-  ]
-}
 const prettyPhone = (ph: string) => { const d = String(ph).replace(/\D/g, '').slice(-10); return d.length === 10 ? '0' + d.slice(0, 3) + ' ' + d.slice(3) : ph }
 /** Full, polite confirmation for the customer: order, items, address, payment, delivery and return promise, website and tracking link. */
 function orderConfirmText(o: P): string {
@@ -899,12 +886,55 @@ function ConfirmCard({ order, api, setMsg, onClose, onStatus }: { order: P; api:
   )
 }
 
+function AddressBox({ order, api, inp, setMsg, onSaved }: { order: P; api: (path: string, body?: unknown) => Promise<any>; inp: string; setMsg: (m: string) => void; onSaved: () => void }) {
+  const [edit, setEdit] = useState<{ name: string; phone: string; city: string; address: string } | null>(null)
+  const missing = checkAddress(order.address || '', order.city || '', order.phone || '').filter((c) => c.required && !c.ok)
+  const open = order.status === 'new' || order.status === 'confirmed'
+  const save = async () => {
+    try { await api('/api/order-edit', { id: order.id, ...edit }); setEdit(null); setMsg('✅ Address update ho gaya'); onSaved() } catch (e: any) { setMsg('❌ ' + e.message) }
+  }
+  return (
+    <div className="space-y-1.5">
+      <div>{order.address}, {order.city}</div>
+      {open && missing.length > 0 && <div className="text-xs font-semibold text-red-700">❌ Address check: {missing.map((m) => m.label).join(' • ')}</div>}
+      {open && !edit && (
+        <div className="flex flex-wrap gap-2 text-xs font-semibold">
+          <button className="rounded-full bg-black/5 px-3 py-1.5" onClick={() => setEdit({ name: order.name, phone: order.phone, city: order.city, address: order.address })}>✏️ Address theek karein</button>
+          {missing.length > 0 && <a className="rounded-full border border-[#25D366] px-3 py-1.5 text-[#128c4a]" target="_blank" rel="noreferrer" href={waLinkFor(order.phone, askAddressText(order.name, order.address || '', order.city || '', order.phone))}>Kami WhatsApp par poochein</a>}
+        </div>
+      )}
+      {edit && (
+        <div className="space-y-2 rounded-xl border border-black/10 p-2">
+          {(['name', 'phone', 'city'] as const).map((k) => <input key={k} className={inp} placeholder={k} value={edit[k]} onChange={(e) => setEdit({ ...edit, [k]: e.target.value })} />)}
+          <textarea className={inp} rows={3} value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} />
+          <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
+            <button className="rounded-full bg-black/5 py-2" onClick={() => setEdit({ ...edit, address: cleanAddress(edit.address) })}>Saaf karein</button>
+            <button className="rounded-full bg-brand-500 py-2 text-white" onClick={save}>Save</button>
+            <button className="rounded-full bg-black/5 py-2" onClick={() => setEdit(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function OfflineOrder({ api, products, inp, btn, setMsg, onCreated }: { api: (path: string, body?: unknown) => Promise<any>; products: P[]; inp: string; btn: string; setMsg: (m: string) => void; onCreated: () => void }) {
   const blank = { name: '', phone: '', city: 'Lahore', address: '', notes: '', delivery: '', pay: 'cod' as 'cod' | 'advance' | 'paid', advance: '' }
   const [f, setF] = useState(blank)
   const [items, setItems] = useState<Array<{ productId: string; name: string; qty: string; price: string }>>([{ productId: '', name: '', qty: '1', price: '' }])
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<P | null>(null)
+  const [chat, setChat] = useState('')
+  const [reading, setReading] = useState(false)
+  const readChat = async () => {
+    setReading(true)
+    try {
+      const r = await api('/api/chat-parse', { text: chat })
+      setF({ ...blank, name: r.name, phone: r.phone, city: pakistanCities.includes(r.city) ? r.city : r.city ? 'Dusra' : '', address: cleanAddress(r.address), notes: 'Messenger' })
+      setMsg('✅ Chat se bhar diya. Naam, number, address aur saman zaroor check karein.')
+    } catch (e: any) { setMsg('❌ ' + e.message) } finally { setReading(false) }
+  }
+  const copyAsk = async (text: string) => { try { await navigator.clipboard.writeText(text); setMsg('✅ Message copy ho gaya, chat mein paste karein') } catch { setMsg(text) } }
   const n = (v: string) => Number(String(v).replace(/[^0-9.]/g, '')) || 0
   const sub = items.reduce((t, i) => t + Math.max(1, n(i.qty)) * n(i.price), 0)
   const delivery = f.delivery.trim() === '' ? (sub >= 5000 ? 0 : 250) : n(f.delivery)
@@ -930,6 +960,13 @@ function OfflineOrder({ api, products, inp, btn, setMsg, onCreated }: { api: (pa
     <section className="space-y-4">
       <div className="rounded-2xl bg-sky-50 p-4 text-sm text-sky-900">📞 Jis customer se aap ne phone par ya aamne-saamne deal ki, us ka order yahan likhein. Address ki jaanch hogi, order save hoga, aur mukammal confirmation + website ka link customer ke WhatsApp par jayega.</div>
       <div className={card}>
+        <h2 className="font-bold">💬 Messenger chat se order</h2>
+        <button type="button" className="w-full rounded-full bg-black/5 px-4 py-2.5 text-sm font-semibold" onClick={() => copyAsk('Order ke liye ye ek hi message mein bhej dein:\n1) Naam\n2) Mobile number\n3) House/shop number, gali, area\n4) Qareebi nishani\n5) City\n6) Kitne piece')}>Order form copy karein (customer ko bhejein)</button>
+        <textarea className={inp} rows={4} placeholder="Customer ka jawab yahan paste karein" value={chat} onChange={(e) => setChat(e.target.value)} />
+        <button type="button" className={btn + ' w-full'} disabled={reading || chat.trim().length < 10} onClick={readChat}>{reading ? 'Parh raha hai…' : 'Form khud bharein'}</button>
+      </div>
+
+      <div className={card}>
         <h2 className="font-bold">1) Customer</h2>
         <div className="grid grid-cols-2 gap-2">
           <input className={inp} placeholder="Customer ka naam" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
@@ -940,6 +977,10 @@ function OfflineOrder({ api, products, inp, btn, setMsg, onCreated }: { api: (pa
         <div className="space-y-1 rounded-xl bg-black/5 p-3 text-sm">
           <p className="font-semibold">{missing.length === 0 ? '✅ Address mukammal lagta hai' : `⚠️ Address mein ${missing.length} cheez${missing.length > 1 ? 'ein' : ''} baqi`}</p>
           {checks.map((c) => <p key={c.label} className={c.ok ? 'text-green-800' : c.required ? 'text-red-700' : 'text-amber-700'}>{c.ok ? '✅' : c.required ? '❌' : '➖'} {c.label}{!c.required && !c.ok ? ' (behtar hai)' : ''}</p>)}
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-sm font-semibold">
+          <button type="button" className="rounded-full bg-black/5 px-3 py-2" onClick={() => setF({ ...f, address: cleanAddress(f.address) })}>Address saaf karein</button>
+          <button type="button" className="rounded-full bg-black/5 px-3 py-2" onClick={() => copyAsk(askAddressText(f.name, f.address, f.city, f.phone))}>Kami wala message copy</button>
         </div>
       </div>
 
@@ -1582,7 +1623,7 @@ function Admin() {
                   <div className="flex justify-between font-semibold"><span>{o.id}{(() => { const m = String(o.notes || '').match(/^\[([^\]]+)\]/); return m ? <span className={'ml-2 rounded-full px-2 py-0.5 text-xs font-bold ' + (m[1] === 'Chat bot' ? 'bg-purple-100 text-purple-800' : 'bg-sky-100 text-sky-800')}>{m[1] === 'Chat bot' ? '🤖 Chat bot' : m[1]}</span> : null })()}</span><span>Rs {o.total.toLocaleString()}</span></div>
                   <div className="text-black/50">{new Date(o.created_at).toLocaleString()}</div>
                   <div>{o.name} · <a className="text-brand-600" href={'tel:' + o.phone}>{o.phone}</a> · <a className="text-brand-600" href={wa(o.phone)}>WhatsApp</a></div>
-                  <div>{o.address}, {o.city}</div>
+                  <AddressBox order={o} api={api} inp={inp} setMsg={setMsg} onSaved={loadOrders} />
                   {o.flags?.length > 0 && <div className="flex flex-wrap gap-1">{o.flags.map((f: string) => <span key={f} className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">⚠ {f}</span>)}</div>}
                   {o.notes && <div className="text-black/60">Note: {o.notes}</div>}
                   <ul className="list-disc pl-5">{o.items.map((i: P, k: number) => <li key={k}>{i.name} × {i.qty}</li>)}</ul>

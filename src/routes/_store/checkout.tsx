@@ -6,6 +6,7 @@ import { useCart } from '@/lib/cart'
 import { formatPKR, img } from '@/lib/format'
 import { orderWaLink } from '@/lib/site'
 import { placeOrder } from '@/lib/orders-local'
+import { checkAddress } from '@/lib/address'
 import { OrderSummary } from '@/components/OrderSummary'
 
 export const Route = createFileRoute('/_store/checkout')({
@@ -140,6 +141,9 @@ function Checkout() {
             <div className="mt-2 grid gap-4 sm:grid-cols-2">
               <Field label="Complete address" ur="مکمل پتہ" error={errors.address} className="sm:col-span-2">
                 <textarea name="address" autoComplete="street-address" rows={3} value={form.address} onChange={update('address')} className={input(errors.address)} placeholder="House #, Street, Block / Sector, Area, Landmark" />
+                {form.address.trim().length >= 5 && checkAddress(form.address, form.city, form.phone).slice(2).some((c) => !c.ok && c.label !== 'City chuni hai') && (
+                  <p className="mt-1 text-sm text-amber-700">Parcel jaldi pohanchane ke liye house number, gali, area aur qareebi nishani bhi likhein.</p>
+                )}
               </Field>
               <Field label="City" ur="شہر" error={errors.city}>
                 <select name="city" autoComplete="address-level2" value={form.city} onChange={update('city')} className={input(errors.city)}>
