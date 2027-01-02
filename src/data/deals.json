@@ -12,6 +12,22 @@
   ],
   "combos": [
     {
+      "id": "cb-qjghx",
+      "slug": "combo-sunday-deal-qjghx",
+      "title": "Sunday deal",
+      "titleUr": "",
+      "productIds": [
+        "p-1797352901663",
+        "p-1795314331265"
+      ],
+      "price": 1800,
+      "image": "/img/combo-cb-qjghx-jgi3.jpg",
+      "look": "clean",
+      "active": true,
+      "endsAt": "2027-01-04T18:08:33.861Z",
+      "createdAt": "2027-01-02"
+    },
+    {
       "id": "cb-s71g6",
       "slug": "combo-cool-deal-s71g6",
       "title": "COOL DEAL",
