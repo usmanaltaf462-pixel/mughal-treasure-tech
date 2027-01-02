@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { SITE } from '@/lib/site'
 import { HONEST_GRADES, pakistanCities } from '@/data/catalog'
 import { DEFAULT_HIJRI_OFFSET, hijriText } from '@/lib/calendar'
-import { askAddressText, checkAddress, cleanAddress } from '@/lib/address'
+import { askAddressText, checkAddress, cleanAddress, mapsLink } from '@/lib/address'
 
 export const Route = createFileRoute('/admin')({
   head: () => ({ meta: [{ title: 'Admin — Mughal Treasure Tech' }, { name: 'robots', content: 'noindex,nofollow' }] }),
@@ -899,6 +899,7 @@ function AddressBox({ order, api, inp, setMsg, onSaved }: { order: P; api: (path
       {open && missing.length > 0 && <div className="text-xs font-semibold text-red-700">❌ Address check: {missing.map((m) => m.label).join(' • ')}</div>}
       {open && !edit && (
         <div className="flex flex-wrap gap-2 text-xs font-semibold">
+          <a className="rounded-full bg-black/5 px-3 py-1.5" target="_blank" rel="noreferrer" href={mapsLink(order.address || '', order.city || '')}>🗺️ Map</a>
           <button className="rounded-full bg-black/5 px-3 py-1.5" onClick={() => setEdit({ name: order.name, phone: order.phone, city: order.city, address: order.address })}>✏️ Address theek karein</button>
           {missing.length > 0 && <a className="rounded-full border border-[#25D366] px-3 py-1.5 text-[#128c4a]" target="_blank" rel="noreferrer" href={waLinkFor(order.phone, askAddressText(order.name, order.address || '', order.city || '', order.phone))}>Kami WhatsApp par poochein</a>}
         </div>
@@ -913,6 +914,32 @@ function AddressBox({ order, api, inp, setMsg, onSaved }: { order: P; api: (path
             <button className="rounded-full bg-black/5 py-2" onClick={() => setEdit(null)}>Cancel</button>
           </div>
         </div>
+      )}
+    </div>
+  )
+}
+
+function AddressTool({ inp, btn, setMsg }: { inp: string; btn: string; setMsg: (m: string) => void }) {
+  const [a, setA] = useState({ name: '', phone: '', city: '', address: '' })
+  const address = cleanAddress(a.address)
+  const checks = checkAddress(address, a.city, a.phone)
+  const ready = checks.every((c) => c.ok || !c.required)
+  const text = [a.name && `Naam: ${a.name}`, a.phone && `Phone: ${a.phone}`, `Address: ${address}`, a.city && `City: ${a.city}`].filter(Boolean).join('\n')
+  const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); setMsg('✅ Copy ho gaya') } catch { setMsg(t) } }
+  const labels = { name: 'Naam', phone: 'Mobile number (03XXXXXXXXX)', city: 'City / District' }
+  return (
+    <div className="space-y-3 py-3">
+      {(['name', 'phone', 'city'] as const).map((k) => <input key={k} className={inp} placeholder={labels[k]} value={a[k]} onChange={(e) => setA({ ...a, [k]: e.target.value })} />)}
+      <textarea className={inp} rows={4} placeholder="Customer ka address paste karein" value={a.address} onChange={(e) => setA({ ...a, address: e.target.value })} />
+      {a.address && (
+        <>
+          <pre className="whitespace-pre-wrap rounded-xl border border-dashed border-black/20 p-3 font-sans text-sm">{text}</pre>
+          <div className="text-xs">{checks.map((c) => <p key={c.label} className={c.ok ? 'text-emerald-700' : c.required ? 'text-red-700' : 'text-amber-700'}>{c.ok ? '✅' : '❌'} {c.label}</p>)}</div>
+          <p className="text-sm font-semibold">{ready ? 'Likha hua poora lagta hai. Customer se confirm zaroor karein.' : 'Address adhoora hai, customer se poochein.'}</p>
+          <button className={btn + ' w-full'} onClick={() => copy(text)}>📋 Address copy</button>
+          <button className="w-full rounded-full bg-black/5 px-4 py-2.5 text-sm font-semibold" onClick={() => copy(askAddressText(a.name, address, a.city, a.phone))}>Customer se poochne wala message copy</button>
+          <a className="block text-center text-sm font-semibold text-sky-700" target="_blank" rel="noreferrer" href={mapsLink(address, a.city)}>🗺️ Google Maps par dekhein</a>
+        </>
       )}
     </div>
   )
@@ -1112,7 +1139,7 @@ function Admin() {
   const [stock, setStock] = useState('20')
   const [feat, setFeat] = useState(true)
   const [f, setF] = useState(empty)
-  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach' | 'offline' | 'requests'>('products')
+  const [tab, setTab] = useState<'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach' | 'offline' | 'requests' | 'address'>('products')
   const [orders, setOrders] = useState<P[] | null>(null)
   const knownNew = useRef<number | null>(null)
   const [customers, setCustomers] = useState<P[] | null>(null)
@@ -1285,7 +1312,7 @@ function Admin() {
     `COD wasool karna hai: Rs ${cod.toLocaleString()}`, ...(o.notes ? [`Note: ${o.notes}`] : []),
   ].join('\n')
   const copyText = async (t: string) => { try { await navigator.clipboard.writeText(t); setMsg('✅ Copy ho gaya. Ab supplier ke app mein paste karein.') } catch { setMsg('Copy nahi hua, haath se copy kar lein.') } }
-  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach' | 'offline' | 'requests') => {
+  const go = (t: 'products' | 'orders' | 'sales' | 'customers' | 'reviews' | 'visitors' | 'chats' | 'teach' | 'offers' | 'categories' | 'deals' | 'price' | 'leads' | 'coach' | 'offline' | 'requests' | 'address') => {
     setTab(t)
     if (t === 'orders' || t === 'sales') loadOrders()
     if (t === 'customers') loadCustomers()
@@ -1620,10 +1647,11 @@ function Admin() {
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price', 'leads', 'coach', 'offline', 'requests'] as const).map((t) => (
-              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t === 'coach' ? '🩺 Business Coach' : t === 'offline' ? '📞 Offline Order' : t === 'requests' ? '↩️ Complaints' : t}{t === 'orders' && newOrders > 0 ? <span className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{newOrders}</span> : null}</button>
+            {(['products', 'orders', 'sales', 'customers', 'reviews', 'visitors', 'chats', 'teach', 'offers', 'categories', 'deals', 'price', 'leads', 'coach', 'offline', 'requests', 'address'] as const).map((t) => (
+              <button key={t} onClick={() => go(t)} className={'rounded-full px-4 py-2 text-sm font-semibold capitalize ' + (tab === t ? 'bg-brand-500 text-white' : 'bg-black/5')}>{t === 'price' ? 'Price Advisor' : t === 'coach' ? '🩺 Business Coach' : t === 'offline' ? '📞 Offline Order' : t === 'requests' ? '↩️ Complaints' : t === 'address' ? '📍 Address' : t}{t === 'orders' && newOrders > 0 ? <span className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{newOrders}</span> : null}</button>
             ))}
           </div>
+          {tab === 'address' && <AddressTool inp={inp} btn={btn} setMsg={setMsg} />}
           {tab === 'requests' && <RequestsTab api={api} inp={inp} setMsg={setMsg} />}
           {tab === 'offline' && <OfflineOrder api={api} products={products || []} inp={inp} btn={btn} setMsg={setMsg} onCreated={loadOrders} />}
           {tab === 'coach' && <CoachTab api={api} products={products || []} edit={edit} setMsg={setMsg} inp={inp} btn={btn} />}

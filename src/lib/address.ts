@@ -15,6 +15,8 @@ export function checkAddress(address: string, city: string, phone: string): Addr
 
 /** Tidy up a pasted address: short forms, spacing and commas. Never adds information. */
 export const cleanAddress = (a: string) => a
+  .replace(/\bqadry\b/gi, 'Qadri').replace(/\b(?:nazed|nazd|nazdeek)\b/gi, 'Near').replace(/\brailwaye\b/gi, 'Railway')
+  .replace(/\bphatik\b/gi, 'Phatak').replace(/\bmuhala\b/gi, 'Mohalla').replace(/\ba(?:min|meen) pura\b/gi, 'Aminpura').replace(/\braiwand\b/gi, 'Raiwind')
   .replace(/\b(?:h\s*#|h\.?\s*no\.?|house\s*no\.?)\s*/gi, 'House ')
   .replace(/\b(?:st\s*#|st\.?\s*no\.?)\s*/gi, 'Street ')
   .replace(/\s*\n+\s*/g, ', ')
@@ -36,3 +38,5 @@ export function askAddressText(name: string, address: string, city: string, phon
   if (!want.length) return `Assalam o Alaikum ${name}! Barae meharbani address check kar ke CONFIRM likh dein:\n${address}, ${city}`
   return `Assalam o Alaikum ${name}! Parcel sahi jagah pohanchane ke liye ye bhej dein:\n${want.map((w, i) => `${i + 1}) ${w}`).join('\n')}${address ? `\n\nAbhi ye likha hai: ${address}, ${city}` : ''}`
 }
+
+export const mapsLink = (address: string, city: string) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([address, city, 'Pakistan'].filter(Boolean).join(', '))
