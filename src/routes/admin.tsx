@@ -945,6 +945,29 @@ function AddressTool({ inp, btn, setMsg }: { inp: string; btn: string; setMsg: (
   )
 }
 
+// Order risk: server flags, address check and scam wording in the note. A hint only, never auto-cancels.
+function orderRisk(o: P) {
+  const why: string[] = [...(o.flags || [])]
+  let score = why.length
+  if (checkAddress(o.address || '', o.city || '', o.phone || '').some((c) => c.required && !c.ok)) { score += 1; why.push('Address adhoora') }
+  if (/gift ?card|google play|itunes|steam card/i.test(o.notes || '')) { score += 3; why.push('Gift card ki baat') }
+  if (/galti se|zyada (paise|payment|bhej)|overpaid/i.test(o.notes || '')) { score += 3; why.push('Extra paise / wapsi wali baat') }
+  const label = score >= 3 ? '🔴 Suspicious' : score >= 1 ? '🟡 Check karein' : '🟢 Theek lagta hai'
+  return { label, why }
+}
+const isStale = (o: P) => o.status === 'new' && Date.now() - new Date(o.createdAt || o.created_at).getTime() > 24 * 3600 * 1000
+
+function downloadOrders(orders: P[]) {
+  const cell = (v: unknown) => { const t = String(v ?? ''); return '"' + (/^[=+\-@]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"' }
+  const rows = [['Order', 'Date', 'Status', 'Naam', 'Phone', 'City', 'Address', 'Items', 'Total', 'Tracking', 'Note'],
+    ...orders.map((o) => [o.id, o.createdAt || o.created_at, o.status, o.name, o.phone, o.city, o.address, (o.items || []).map((i: P) => `${i.name} x${i.qty}`).join('; '), o.total, o.tracking, o.notes])]
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }))
+  a.download = `orders-${new Date().toISOString().slice(0, 10)}.csv`
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
 function OfflineOrder({ api, products, inp, btn, setMsg, onCreated }: { api: (path: string, body?: unknown) => Promise<any>; products: P[]; inp: string; btn: string; setMsg: (m: string) => void; onCreated: () => void }) {
   const blank = { name: '', phone: '', city: 'Lahore', address: '', notes: '', delivery: '', pay: 'cod' as 'cod' | 'advance' | 'paid', advance: '' }
   const [f, setF] = useState(blank)
@@ -1663,12 +1686,15 @@ function Admin() {
                 <h2 className="font-bold">Orders ({orders?.length ?? 0})</h2>
                 <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} /> Sirf shak wale ({(orders || []).filter((o) => o.flags?.length).length})</label>
               </div>
+              {!!orders?.length && <button className="w-full rounded-full bg-black/5 px-4 py-2 text-sm font-semibold" onClick={() => downloadOrders(orders)}>⬇️ Orders ki CSV file (backup / Excel)</button>}
+              {(orders || []).some(isStale) && <p className="rounded-xl bg-amber-50 p-2 text-sm font-semibold text-amber-800">⏰ {(orders || []).filter(isStale).length} new order 24 ghante se confirm nahi hue. Call karein.</p>}
               {(orders || []).filter((o) => !onlyFlagged || o.flags?.length).map((o) => (
                 <div key={o.id} className={'space-y-1 rounded-2xl border p-3 text-sm ' + (o.flags?.length ? 'border-red-300 bg-red-50/40' : 'border-black/10')}>
                   <div className="flex justify-between font-semibold"><span>{o.id}{(() => { const m = String(o.notes || '').match(/^\[([^\]]+)\]/); return m ? <span className={'ml-2 rounded-full px-2 py-0.5 text-xs font-bold ' + (m[1] === 'Chat bot' ? 'bg-purple-100 text-purple-800' : 'bg-sky-100 text-sky-800')}>{m[1] === 'Chat bot' ? '🤖 Chat bot' : m[1]}</span> : null })()}</span><span>Rs {o.total.toLocaleString()}</span></div>
                   <div className="text-black/50">{new Date(o.created_at).toLocaleString()}</div>
                   <div>{o.name} · <a className="text-brand-600" href={'tel:' + o.phone}>{o.phone}</a> · <a className="text-brand-600" href={wa(o.phone)}>WhatsApp</a></div>
                   <AddressBox order={o} api={api} inp={inp} setMsg={setMsg} onSaved={loadOrders} />
+                  {(o.status === 'new' || o.status === 'confirmed') && (() => { const r = orderRisk(o); return <div className="text-xs font-semibold">{r.label}{r.why.length ? ': ' + r.why.join(' • ') : ''}{isStale(o) ? ' • ⏰ 24h+' : ''}</div> })()}
                   {o.flags?.length > 0 && <div className="flex flex-wrap gap-1">{o.flags.map((f: string) => <span key={f} className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">⚠ {f}</span>)}</div>}
                   {o.notes && <div className="text-black/60">Note: {o.notes}</div>}
                   <ul className="list-disc pl-5">{o.items.map((i: P, k: number) => <li key={k}>{i.name} × {i.qty}</li>)}</ul>
