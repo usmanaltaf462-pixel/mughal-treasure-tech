@@ -1524,6 +1524,21 @@ function Admin() {
     refreshPhoto(c, v)
   }
   // Ready chat reply with a one-tap order link (customer fills name/address on the site, the order is saved automatically).
+  const copyUrdu = async (p: P) => {
+    const price = curPrice(p)
+    const points = String(p.urduPoints || '').split('\n').map((x) => x.trim()).filter(Boolean)
+    const text = [
+      `🛍️ ${p.nameUr || p.name}`, p.nameUr ? p.name : '', '',
+      ...points.map((x) => `✅ ${x}`), points.length ? '' : null,
+      `💰 قیمت: ${price} روپے`,
+      price > 5000 ? '🚚 ڈیلیوری مفت' : '🚚 ڈیلیوری خرچہ: 250 روپے',
+      '💵 پیسے پارسل ملنے پر دیں', '📦 2 سے 5 دن میں ڈیلیوری', '🔄 7 دن میں آسان واپسی', '',
+      '👇 آن لائن آرڈر کے لیے لنک دبائیں', `${location.origin}/checkout?add=${p.slug}`, '',
+      '📝 یا یہ لکھ کر بھیج دیں', 'نام:', 'موبائل نمبر:', 'گھر نمبر اور گلی:', 'محلہ یا علاقہ:', 'قریبی مشہور جگہ:', 'شہر:', 'کتنے عدد:', '',
+      '🎤 لکھنا مشکل ہو تو آواز میں میسج بھیج دیں', '📱 واٹس ایپ', '0307 8867068',
+    ].filter((x, i, a) => x !== null && !(x === '' && a[i - 1] === '')).join('\n')
+    try { await navigator.clipboard.writeText(text); setMsg('✅ اردو میسج copy ہو گیا، chat میں paste کریں۔') } catch { setMsg(text) }
+  }
   const copyReply = async (p: P) => {
     const link = `${location.origin}/checkout?add=${encodeURIComponent(p.slug)}`
     const text = `Ji, ${String(p.name).trim()} available hai ✅\nQeemat: ${money(curPrice(p))}\nCash on Delivery (2-5 working days), 7-Day Easy Return. Jo dikhaya wohi milay ga.\n\nOrder ke liye ye link kholein, naam aur address likh kar "Place Order" dabayen (1 minute):\n${link}\n\nSawal poochna ho ya chat par order dena ho (awaaz se bhi): ${location.origin}/product/${encodeURIComponent(p.slug)}?chat=1\nWhatsApp: ${SITE.phoneDisplay}`
@@ -1532,7 +1547,7 @@ function Admin() {
   const copyCombo = async (c: P) => { const u = location.origin + '/product/' + c.slug; try { await navigator.clipboard.writeText(u); setMsg('✅ Combo ka link copy ho gaya.') } catch { setMsg(u) } }
   const edit = (p: P) => {
     setEditing(p)
-    setEf({ hGrade: p.honest?.grade || '', hChecked: !!p.honest?.checked, hFor: p.honest?.forWho || '', hNot: p.honest?.notFor || '', hTest: p.honest?.tested || '', botInfo: p.botInfo || '', name: p.name || '', nameUr: p.nameUr || '', categoryId: p.categoryId, price: String(p.price ?? ''), sale: p.salePrice ? String(p.salePrice) : '', stock: String(p.stock ?? 0), shortDescription: p.shortDescription || '', description: p.description || '', highlights: (p.highlights || []).join('\n') })
+    setEf({ urduPoints: p.urduPoints || '', hGrade: p.honest?.grade || '', hChecked: !!p.honest?.checked, hFor: p.honest?.forWho || '', hNot: p.honest?.notFor || '', hTest: p.honest?.tested || '', botInfo: p.botInfo || '', name: p.name || '', nameUr: p.nameUr || '', categoryId: p.categoryId, price: String(p.price ?? ''), sale: p.salePrice ? String(p.salePrice) : '', stock: String(p.stock ?? 0), shortDescription: p.shortDescription || '', description: p.description || '', highlights: (p.highlights || []).join('\n') })
     const r = ds[p.id]; setDsEdit(r ? { on: true, supplier: r.supplier || '', phone: r.phone || '', link: r.link || '', cost: String(r.cost), profit: String(r.profit || 0) } : emptyDs)
     setEKeep([...(p.images || [])]); setENew([]); setEDetails(''); setEVidUrl(''); setEVidFile(null); setEVidSaved(p.video || null)
   }
@@ -1581,6 +1596,8 @@ function Admin() {
     if (String(ef.hNot || '').trim()) hn.notFor = String(ef.hNot).trim().slice(0, 160)
     if (String(ef.hTest || '').trim()) hn.tested = String(ef.hTest).trim().slice(0, 160)
     if (Object.keys(hn).length) next.honest = hn; else delete next.honest
+    const urdu = String(ef.urduPoints || '').trim()
+    if (urdu) next.urduPoints = urdu; else delete next.urduPoints
     next.drop = eff(next) === eff(p) ? (p.drop ?? null) : eff(next) < eff(p) ? { from: eff(p), at: new Date().toISOString() } : null
     try { const ob = await makeOgCard(next, eNew[0] || next.images[0]); images[`public/img/og-${p.slug}.jpg`] = await blobToB64(ob); next.og = `/img/og-${p.slug}.jpg` } catch { /* link preview picture is optional */ }
     if (!p.metaImage || next.images[0] !== p.images[0]) {
@@ -1989,6 +2006,7 @@ function Admin() {
                 <div className="flex max-w-[48%] flex-wrap justify-end gap-x-3 gap-y-1">
                 <button className="text-sm font-semibold text-green-700" onClick={() => openShare(p)}>Share</button>
                 <button className="text-sm font-semibold text-[#128c4a]" onClick={() => copyReply(p)}>Reply copy</button>
+                <button className="text-sm font-semibold text-[#128c4a]" onClick={() => copyUrdu(p)}>📋 اردو میسج</button>
                 <button className="text-sm font-semibold text-fuchsia-600" disabled={busy} onClick={() => flash(p)}>{flashOn(p) ? 'Flash band' : '⚡ Flash'}</button>
                 <button className="text-sm font-semibold text-brand-600" disabled={busy} onClick={() => edit(p)}>Edit</button>
                 <button className="text-sm font-semibold text-black/60" disabled={busy} onClick={() => toggleHide(p)}>{p.hidden ? 'Show' : 'Hide'}</button>
@@ -2023,6 +2041,7 @@ function Admin() {
             <button className={btn + ' w-full'} disabled={busy} onClick={aiEdit}>✨ AI se Urdu naam aur description dobara likhwayen</button>
             <input className={inp} placeholder="Chhoti description" value={ef.shortDescription} onChange={(e) => setEf({ ...ef, shortDescription: e.target.value })} />
             <textarea className={inp} rows={9} placeholder="Description" value={ef.description} onChange={(e) => setEf({ ...ef, description: e.target.value })} />
+            <textarea className={inp} rows={4} dir="rtl" placeholder="اردو میسج کی خوبیاں (ہر لائن میں ایک)" value={ef.urduPoints || ''} onChange={(e) => setEf({ ...ef, urduPoints: e.target.value })} />
             <textarea className={inp} rows={5} placeholder="Features (har line mein ek)" value={ef.highlights} onChange={(e) => setEf({ ...ef, highlights: e.target.value })} />
             <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
               <div className="text-sm font-semibold">🤝 Honest Card (customer ko saaf raye)</div>
